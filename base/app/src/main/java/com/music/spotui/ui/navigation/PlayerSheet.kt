@@ -35,7 +35,9 @@ fun PlayerOverlay(navController: NavController) {
     }
     AnimatedVisibility(
         visible = PlayerSheet.open.value,
-        enter = slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it },
+        // Liquid motion (taurus "respond"): the player rises on a spring with a little
+        // bounce instead of a fixed curve; the exit stays quick and linear-ish.
+        enter = slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it },
         exit = slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it },
     ) {
         BackHandler { PlayerSheet.close() }

@@ -64,6 +64,7 @@ import com.music.spotui.data.preferences.isSongLiked
 import com.music.spotui.data.preferences.removeLikedSongId
 import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.glass.glassPanel
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.theme.AppBackground
 import com.music.spotui.ui.theme.GridBackground
@@ -196,8 +197,13 @@ fun MiniPlayer(navController: NavHostController) {
     Column(
         modifier = Modifier.pressable(0.96f) { com.music.spotui.ui.navigation.PlayerSheet.show() }
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(animatedTint)
+            // Liquid Glass over the pages, still tinted by the cover like the old card;
+            // where glass cannot render it falls back to that same solid cover tint.
+            .glassPanel(
+                cornerShape = RoundedCornerShape(16.dp),
+                tintColor = animatedTint.copy(alpha = 0.34f),
+                fallback = animatedTint,
+            )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

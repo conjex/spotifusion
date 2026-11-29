@@ -19,6 +19,7 @@ okhttp = "5.4.0"
 serialization = "1.11.0"
 desugaring = "2.1.5"
 glance = "1.2.0"
+haze = "2.1.0"
 coroutines = "1.11.0"
 junit = "5.13.4"
 
@@ -42,6 +43,10 @@ compose-material3 = { group = "androidx.compose.material3", name = "material3", 
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleRuntime" }
+
+# Haze (Liquid Glass: backdrop blur + glass material)
+haze-core = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 
 # Glance (App Widgets)
 glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }

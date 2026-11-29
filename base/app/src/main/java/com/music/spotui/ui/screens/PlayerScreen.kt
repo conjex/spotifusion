@@ -26,6 +26,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.music.spotui.ui.components.pressScale
+import com.music.spotui.ui.glass.glassPanel
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -321,10 +324,12 @@ fun PlayerScreen(navController: NavController) {
     // Pulled down from the top, the player closes, like the back button (issue #4).
     val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.close() }
     pullToClose.enabled = !showLyrics && !mv.fullscreen.value
+    val playerGlass = dev.chrisbanes.haze.rememberHazeState()
     Box(
         modifier = Modifier
             .graphicsLayer { translationY = pullToClose.offset }
             .fillMaxSize()
+            .hazeSource(playerGlass)
             .background(
                 // The tint follows the cover in BOTH modes: AMOLED used to be pure black, and the
                 // colour was asked for anyway (that replaces the halo idea). The screen keeps its
@@ -371,6 +376,9 @@ fun PlayerScreen(navController: NavController) {
                     )
             )
         }
+        // The player's own glass layer: its panels blur this backdrop (gradient and Canvas),
+        // never the page left behind it.
+        androidx.compose.runtime.CompositionLocalProvider(com.music.spotui.ui.glass.LocalGlassState provides playerGlass) {
         androidx.compose.foundation.lazy.LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -611,6 +619,7 @@ fun PlayerScreen(navController: NavController) {
             }
         }
         }
+        }
         // Immersive: one compact strip at the bottom of the full-bleed artwork, the official
         // app's collapsed layout. Smoothly fades and slides in/out.
         AnimatedVisibility(
@@ -818,17 +827,25 @@ fun PlayerTopBar(
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Icon(modifier = Modifier
-            .size(26.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                       com.music.spotui.ui.navigation.PlayerSheet.close()
-            },
-            painter = painterResource(id = R.drawable.ic_down),
-            tint = Color.White,
-            contentDescription = stringResource(R.string.a11y_close_player))
+        val closeSource = remember { MutableInteractionSource() }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .glassPanel(RoundedCornerShape(50))
+                .pressScale(closeSource, 0.9f)
+                .clickable(
+                    interactionSource = closeSource,
+                    indication = null
+                ) {
+                    com.music.spotui.ui.navigation.PlayerSheet.close()
+                },
+        ) {
+            Icon(modifier = Modifier.size(26.dp),
+                painter = painterResource(id = R.drawable.ic_down),
+                tint = Color.White,
+                contentDescription = stringResource(R.string.a11y_close_player))
+        }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -857,16 +874,24 @@ fun PlayerTopBar(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
-        Icon(
-            imageVector = Icons.Default.MoreVert,
-            tint = Color.White,
+        val menuSource = remember { MutableInteractionSource() }
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(24.dp)
+                .size(40.dp)
+                .glassPanel(RoundedCornerShape(50))
+                .pressScale(menuSource, 0.9f)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = menuSource,
                     indication = null
                 ) { onMenuClick() },
-            contentDescription = stringResource(R.string.content_description_context_menu))
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp),
+                contentDescription = stringResource(R.string.content_description_context_menu))
+        }
     }
 }
 
@@ -1306,7 +1331,9 @@ fun PlayerConnectRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 27.dp, top = 6.dp, bottom = 4.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .glassPanel(RoundedCornerShape(50))
+            .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
     ) {
         // Spotify Connect: current device, opens the device picker.
         Row(
@@ -1624,8 +1651,7 @@ private fun NowPlayingArtistAndCreditsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF1F1F1F))
+                .glassPanel(RoundedCornerShape(16.dp))
                 .clickable { openArtistPage() }
         ) {
             val heroImg = artistData?.headerImage?.ifBlank { artistData.avatarImage }.orEmpty()
@@ -1764,8 +1790,7 @@ private fun NowPlayingArtistAndCreditsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF1F1F1F))
+                    .glassPanel(RoundedCornerShape(16.dp))
                     .padding(vertical = 16.dp),
             ) {
                 Row(
@@ -1912,8 +1937,7 @@ private fun NowPlayingArtistAndCreditsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF1F1F1F))
+                .glassPanel(RoundedCornerShape(16.dp))
                 .padding(16.dp),
         ) {
             Row(

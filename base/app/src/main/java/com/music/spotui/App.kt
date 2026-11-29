@@ -33,6 +33,8 @@ import androidx.navigation.compose.rememberNavController
 import com.music.spotui.ui.navigation.MainBottomNavigation
 import com.music.spotui.ui.navigation.MyNavHost
 import com.music.spotui.ui.navigation.Routes
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
@@ -69,6 +71,10 @@ fun App() {
         }
     }
 
+    // The Liquid Glass capture source: the pages, for the bar and the mini player to blur.
+    // Visual layer only — a failed or unsupported render falls back to an opaque panel.
+    val glassState = rememberHazeState()
+    androidx.compose.runtime.CompositionLocalProvider(com.music.spotui.ui.glass.LocalGlassState provides glassState) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val drawerWidthPx = constraints.maxWidth * 0.90f
         androidx.compose.foundation.layout.Box(
@@ -90,7 +96,9 @@ fun App() {
                     MainBottomNavigation(navController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
                 }
             ) {
-                MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hazeSource(glassState)) {
+                    MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
+                }
             }
             if (drawerFraction > 0f) {
                 androidx.compose.foundation.layout.Box(
@@ -120,6 +128,7 @@ fun App() {
         }
         // Over the pages and the bottom bar: pulling it down shows them, already in place.
         com.music.spotui.ui.navigation.PlayerOverlay(navController)
+    }
     }
 }
 

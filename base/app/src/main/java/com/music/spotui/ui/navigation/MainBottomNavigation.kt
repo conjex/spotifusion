@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.music.spotui.ui.components.MiniPlayer
+import com.music.spotui.ui.glass.glassPanel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -115,13 +117,10 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
+                        // Solid bar setting respected as-is; otherwise the glass bar below
+                        // carries the separation, so the old black fade is gone.
                         if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier.background(Color(0xFF121212))
-                        else Modifier.background(Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.36f to Color(0x99000000),
-                            0.72f to Color(0xEB000000),
-                            1f to Color(0xFF000000),
-                        ))
+                        else Modifier
                     )
             ) {
 
@@ -146,6 +145,12 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
+                                else Modifier
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                                    .glassPanel(com.music.spotui.ui.glass.Glass.BarShape)
+                            )
                             .height(NavBarHeight)
                             .padding(top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -201,6 +206,12 @@ private fun RowScope.NavBarTab(
     onClick: () -> Unit,
 ) {
     val tint = if (selected) Color.White else Color(0xFFB3B3B3)
+    // Fluid tab feedback: the active icon grows into place on a soft spring.
+    val tabScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1f else 0.88f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+        label = "tabSelect",
+    )
     Box(
         modifier = Modifier
             .weight(1f)
@@ -221,7 +232,9 @@ private fun RowScope.NavBarTab(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(NavIconSize),
+                modifier = Modifier
+                    .size(NavIconSize)
+                    .graphicsLayer { scaleX = tabScale; scaleY = tabScale },
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(

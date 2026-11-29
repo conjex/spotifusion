@@ -119,6 +119,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.compose.material3)
     implementation(libs.compose.foundation)
+    implementation(libs.haze.core)
+    implementation(libs.haze.glass)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
     debugImplementation(libs.compose.ui.tooling)
