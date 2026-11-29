@@ -1,6 +1,6 @@
 name: glass-release
 
-# One-shot: applies 1-liquid-glass-v5.patch (committed alongside), runs the tests,
+# One-shot: applies 2-liquid-glass-v6.patch (committed alongside), runs the tests,
 # builds the APK, commits the change to main and publishes the APK as a release.
 on:
   workflow_dispatch:
@@ -19,8 +19,9 @@ jobs:
       - name: Apply the Liquid Glass patch
         run: |
           set -euo pipefail
-          git apply --check 1-liquid-glass-v5.patch
-          git apply 1-liquid-glass-v5.patch
+          rm -f 1-liquid-glass.patch 2-liquid-glass-v2.patch 2-liquid-glass-v3.patch 2-sigma-spotify.patch 1-liquid-glass-v5.patch
+          git apply --check 2-liquid-glass-v6.patch
+          git apply 2-liquid-glass-v6.patch
           git status --short
 
       - uses: actions/setup-java@v6
@@ -61,16 +62,30 @@ jobs:
           tag_name: v1.3.0-glass.1
           name: sigma spotify 1.3.0 - Liquid Glass everywhere
           body: |
-            The whole app goes Liquid Glass, plus the nav droplet toy.
+            The whole app goes Liquid Glass, the green is gone, and the player gets its biggest polish yet.
 
+            THEME
             - Ambient backdrop: a mostly-charcoal field with a faint desaturated whisper of the current cover, so glass always has something soft to refract. The theme does not take the song's colour.
-            - Home: shortcut tiles are rounded frosted glass instead of square grey slabs, filter chips are glass capsules (selected keeps the green fill), and the sticky header is a frosted strip over the scrolling feed.
-            - Search: the bar is frosted glass in both states, the header strip is frosted, suggestion chips are glass.
-            - Bottom stack fix: the nav pill and mini player now carry a charcoal scrim in the glass, so busy artwork scrolling under them no longer washes out the icons and title.
-            - New toy: hold the nav pill for a beat and a glass droplet lens lifts under your finger; drag and it follows, clamped to the pill, with a haptic tick at each tab boundary; let go and it melts away. It never switches tabs - tapping works like before.
-            - Player: unchanged from v1.2.1 (artwork bleed backdrop, frosted per-song control sheet, glass lyrics card).
-            - Safe by design: glass is a skin only - playback, sign-in, search, downloads and the API are untouched, and every glass surface falls back to a plain opaque panel where blur is unavailable.
-            - Sheets and dialogs stay solid on purpose: they are separate windows with nothing behind them to refract, and frost there would only hurt readability.
+            - Home: shortcut tiles and filter chips are frosted, the sticky header is a frosted strip over the scrolling feed.
+            - Search: frosted bar in both states, frosted header strip, glass suggestion chips.
+            - Queue sheet: frosted charcoal sheet, frosted rows with the cover thumb inside, the current row glows brighter, and Shuffle / Repeat / Sleep timer are frosted tiles. The Edit pill is a glass capsule.
+            - Settings and the account drawer: frosted panels, frosted pills, white-on-charcoal everywhere.
+            - The green accent is gone from the whole app ("fuck the green") - section labels, radios, toggles, pills, playing-track text, the connect row: all charcoal and white now. The per-song accent on the player stays, because that one is the artwork's own colour.
+            - Bottom stack fix: the nav pill and mini player carry a charcoal scrim in the glass, so busy artwork no longer washes out the icons and title.
+
+            PLAYER
+            - The cover backdrop is a real frosted glow now (GPU blur), not a sharp second copy, and the artwork itself has a thin glass frame.
+            - Transport row: shuffle, previous, next and repeat sit in frosted circles, and the play button is a glass puck instead of a solid white disc.
+            - The seek bar is a liquid visualizer: smooth organic bars that rise and fall and double as the scrubber - tap or drag to seek like before. Honest note: it is driven by the playback clock with per-track seeded motion, not the real audio waveform (Spotify's stream is protected, nothing in the app can read it). Bars settle low when paused.
+            - Player per-song tint: unchanged from v1.2.1.
+
+            NAV DROPLET
+            - Hold the nav pill for a beat and a glass droplet lifts under your finger; drag and it follows, clamped to the pill, with a haptic tick at each tab boundary; let go and it melts away. It never switches tabs - plain tap works like before.
+
+            PERFORMANCE
+            - Static frost instead of live blur wherever nothing moves behind the surface (tiles, chips, sheets, the drawer); live blur only where content actually scrolls or plays behind the glass (nav pill, mini player, sticky headers, the player's control sheet). The visualizer freezes when paused. fps is unmeasured - no device here - but the glass now draws strictly fewer blur passes than v1.2.1.
+
+            Safe by design: glass is a skin only - playback, sign-in, search, downloads and the API are untouched, and every glass surface falls back to a plain opaque panel where blur is unavailable. Sheets and dialogs other than the queue stay solid on purpose: they are separate windows with nothing behind them to refract.
 
             Install note: this APK is signed by the build machine's debug key, like the earlier builds. If the phone refuses to install it over the old sigma spotify, uninstall the old one first and install this one fresh.
           files: base/app/build/outputs/apk/debug/sigma-spotify-1.3.0-glass.apk
