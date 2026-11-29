@@ -1,6 +1,6 @@
 name: glass-release
 
-# One-shot: applies the v8 liquid-glass patch (committed alongside), runs the tests,
+# One-shot: applies the v9 liquid-glass patch (committed alongside), runs the tests,
 # builds the APK, commits the change to main and publishes the APK as a release.
 on:
   workflow_dispatch:
@@ -19,9 +19,9 @@ jobs:
       - name: Apply the Liquid Glass patch
         run: |
           set -euo pipefail
-          rm -f 1-liquid-glass.patch 2-liquid-glass-v2.patch 2-liquid-glass-v3.patch 2-sigma-spotify.patch 1-liquid-glass-v5.patch 2-liquid-glass-v6.patch 3-liquid-glass-v7.patch
-          git apply --check 1-liquid-glass-v8.patch
-          git apply 1-liquid-glass-v8.patch
+          rm -f 1-liquid-glass.patch 2-liquid-glass-v2.patch 2-liquid-glass-v3.patch 2-sigma-spotify.patch 1-liquid-glass-v5.patch 2-liquid-glass-v6.patch 3-liquid-glass-v7.patch 1-liquid-glass-v8.patch
+          git apply --check 1-liquid-glass-v9.patch
+          git apply 1-liquid-glass-v9.patch
           git status --short
 
       - uses: actions/setup-java@v6
@@ -54,7 +54,7 @@ jobs:
           git config user.name 'sigma-glass-bot'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
-          git commit -m 'ui: glass polish + big lag fix - frost over live blur, animated tab switches'
+          git commit -m 'ui: glass polish + big lag fix + canvas fix - frost over live blur, animated tab switches'
           git push origin HEAD:main
 
       - uses: softprops/action-gh-release@v3
@@ -62,7 +62,7 @@ jobs:
           tag_name: v1.4.0-glass.1
           name: sigma spotify 1.4.0 - Liquid Glass, faster
           body: |
-            Same glass, way less jank. This one is about the frame drops: the expensive live blurs are gone from everything except the two surfaces that actually have something moving behind them, and the visualizer, transport and droplet got the thicker, glassier pass from your screenshots.
+            Same glass, way less jank, and the Canvas video behaves now. One drop with everything: the frame-drop work, the thicker glass look, tab transitions, and the video fix from your screenshot.
 
             LAG FIXES (the big one)
             - The player's frosted backdrop no longer runs a live full-screen GPU blur. The cover is decoded once at 64px per track and the smooth upscale IS the blur - same look, no per-frame cost.
@@ -71,6 +71,12 @@ jobs:
             - The visualizer is a single canvas pass with no per-frame allocations; its glow is a plain draw, not an offscreen buffer.
 
             Honest note: no A24 on this end, so no fps numbers to quote. The changes above remove the two known biggest costs (live full-screen blur and the screen-wide capture). If you still see drops, say which screen and that path gets profiled next.
+
+            CANVAS VIDEO FIX
+            - The cover art stays in its frame while a Canvas clip plays - the clip runs behind and around the artwork instead of replacing it. No more empty glass slot.
+            - The clip is dimmed deeper behind the text and the glass, so the lyric line, title and frost panels keep their contrast.
+            - The "Switch to video" pill floats at the bottom of the artwork again instead of sitting on the lyric line.
+            - Still no blur pass over the video, and the frosted backdrop still never covers it.
 
             VISUALIZER
             - Bars are thicker (3.5dp, rounded caps) and taller, with a soft glow under the played part, a white played/unplayed split, and a glass bead for the position. Still the scrubber - tap and drag work like before.
