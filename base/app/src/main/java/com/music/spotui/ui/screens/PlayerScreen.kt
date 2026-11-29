@@ -285,7 +285,10 @@ fun PlayerScreen(navController: NavController) {
         )
     }
     val canvasAlpha = canvasProgress.value
-    val coverAlpha = 1f - canvasProgress.value
+    // v1.4.1: the cover no longer fades out when a Canvas clip plays. The clip is the
+    // backdrop BEHIND the artwork, not a replacement for it - his screenshot showed the
+    // frame as an empty slot with the video bleeding through it.
+    val coverAlpha = 1f
     val immersiveProgress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (immersive) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(
@@ -347,7 +350,6 @@ fun PlayerScreen(navController: NavController) {
                 )
             )
     ) {
-        val pillAboveTitle = canvasUrl != null && !videoOn
         if (canvasUrl != null && !videoOn) {
             CanvasVideo(
                 url = canvasUrl,
@@ -370,11 +372,14 @@ fun PlayerScreen(navController: NavController) {
                     .alpha(canvasAlpha * (1f - 0.65f * immersiveProgress))
                     .background(
                         Brush.verticalGradient(
+                            // v1.4.1: deeper dim mid-screen - the clip washed out the lyric
+                            // line and title zone, and the frost glass needs a darker field
+                            // to read against.
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.60f),
-                                Color.Black.copy(alpha = 0.25f),
-                                Color.Black.copy(alpha = 0.50f),
-                                Color.Black.copy(alpha = 0.85f),
+                                Color.Black.copy(alpha = 0.62f),
+                                Color.Black.copy(alpha = 0.44f),
+                                Color.Black.copy(alpha = 0.58f),
+                                Color.Black.copy(alpha = 0.88f),
                             )
                         )
                     )
@@ -528,9 +533,10 @@ fun PlayerScreen(navController: NavController) {
                         contentDescription = "")
                 }
             }
-            // Over the artwork / video; with a Canvas the artwork is hidden, so the
-            // pill sits above the title instead of floating mid-screen.
-            if (!immersive && (videoReady || videoOn) && !pillAboveTitle) {
+            // v1.4.1: the artwork stays in its frame over a Canvas now, so the pill
+            // always floats at the bottom of the media box. Above the title it collided
+            // with the animated lyric line (his screenshot).
+            if (!immersive && (videoReady || videoOn)) {
                 com.music.spotui.ui.components.VideoSwitchPill(
                     on = videoOn,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
@@ -550,12 +556,6 @@ fun PlayerScreen(navController: NavController) {
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            if (!immersive && (videoReady || videoOn) && pillAboveTitle) {
-                com.music.spotui.ui.components.VideoSwitchPill(
-                    on = videoOn,
-                    modifier = Modifier.padding(bottom = if (compactWindow) 6.dp else 20.dp),
-                )
-            }
 
             // Immersive mode keeps none of this: the compact strip at the bottom of
             // the screen replaces the title block and every control.
