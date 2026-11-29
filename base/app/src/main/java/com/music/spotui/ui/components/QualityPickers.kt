@@ -128,7 +128,6 @@ fun DownloadAskHost() {
     )
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { DownloadAsk.pending = null },
-        containerColor = Color(0xFF282828),
         title = { Text(stringResource(R.string.quality_download_title), color = Color.White) },
         text = {
             Column {

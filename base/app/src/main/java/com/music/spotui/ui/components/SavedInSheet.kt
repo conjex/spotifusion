@@ -181,10 +181,9 @@ fun SavedInSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF1A1A1A),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
             Row(

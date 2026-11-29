@@ -87,6 +87,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.ui.components.pressGlow
+import com.music.spotui.ui.components.pressScale
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1351,21 +1353,26 @@ fun PlayerFull(
             .padding(start = 25.dp, end = 25.dp, top = 12.dp, bottom = 20.dp)
             .height(76.dp)
     ) {
+        // v1.4.1: hoisted press sources so the squash, the touch-point glow and the haptic
+        // tick share one press state per control.
+        val shuffleSource = remember { MutableInteractionSource() }
+        val prevSource = remember { MutableInteractionSource() }
+        val nextSource = remember { MutableInteractionSource() }
+        val repeatSource = remember { MutableInteractionSource() }
+        val puckSource = remember { MutableInteractionSource() }
         Icon(
             modifier = Modifier
-                // v1.3.0: static frost circles behind the transport glyphs - no extra blur
-                // pass, they already sit inside the blurred control sheet.
+                // v1.4.1: restrained iOS-style glass, not soap bubbles (his words) - darker
+                // gradient frost body, bright only along the top edge, faint lower edge, no
+                // full ring, slightly smaller glyph. Press: the whole circle squashes (0.94
+                // spring), brightens at the touch point, haptic tick. Tap target unchanged.
                 .size(46.dp)
+                .pressScale(shuffleSource, 0.94f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                .padding(10.dp)
-                .drawWithContent {
-                    drawContent()
-                    if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
-                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
-                }
-                .pressable {
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                .pressGlow(shuffleSource)
+                .clickable(shuffleSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     // As in Spotify: off → shuffle → smart shuffle (playlists, Liked Songs) → off.
                     val ctx = SongPlayer.nowPlaying.value.contextUri
                     when {
@@ -1395,6 +1402,12 @@ fun PlayerFull(
                         }
                     }
                 }
+                .padding(11.dp)
+                .drawWithContent {
+                    drawContent()
+                    if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
+                }
             ,
             tint = if (shuffle || smartOn){
                 Color.White
@@ -1410,24 +1423,46 @@ fun PlayerFull(
             modifier = Modifier
                 .offset(x = 6.dp)
                 .size(50.dp)
+                .pressScale(prevSource, 0.94f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                .padding(11.dp)
-                .pressable {
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                .pressGlow(prevSource)
+                .clickable(prevSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     // The queue itself is already in shuffled order when shuffle
                     // is on (reordered once at toggle) — never re-shuffle per tap.
                     playerViewModel.playPreviousSong(queueSongs, context)
                 }
+                .padding(12.dp)
             ,
             tint = Color.White,
             painter = painterResource(id = R.drawable.ic_player_back),
             contentDescription = stringResource(R.string.np_content_desc_prev))
         androidx.compose.foundation.layout.Box(
             modifier = Modifier
-                // v1.4.0: 72dp glass puck with depth - rim, deeper frost, specular streak.
+                // v1.4.1: the puck gets the same restrained glass; the specular is a soft
+                // arc along the top edge only (the white blob is gone). Press: squash 0.94,
+                // touch-point glow, haptic tick.
                 .requiredSize(72.dp)
-                .pressable(pressedScale = 0.92f) {
+                .pressScale(puckSource, 0.94f)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))))
+                .border(1.5.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.16f))), CircleShape)
+                .pressGlow(puckSource)
+                .drawWithContent {
+                    drawContent()
+                    val inset = 5.dp.toPx()
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.28f),
+                        startAngle = 200f,
+                        sweepAngle = 140f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                        size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                }
+                .clickable(puckSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     if (songPlayingState) {
                         SongPlayer.pause()
                         playerViewModel.updateSongState(
@@ -1452,23 +1487,11 @@ fun PlayerFull(
                         )
                     }
                 }
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.20f))
-                .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
             ,
             contentAlignment = Alignment.Center
         ) {
-            // Specular streak, top-left: the light catch that makes it read as glass.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 14.dp, top = 10.dp)
-                    .size(width = 24.dp, height = 11.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
-            )
             com.music.spotui.ui.components.PlayPauseIcon(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
                 tint = Color.White,
                 playing = songPlayingState,
                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
@@ -1478,13 +1501,15 @@ fun PlayerFull(
             modifier = Modifier
                 .offset(x = (-6).dp)
                 .size(50.dp)
+                .pressScale(nextSource, 0.94f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                .padding(11.dp)
-                .pressable {
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                .pressGlow(nextSource)
+                .clickable(nextSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     playerViewModel.playNextSongs(queueSongs, context)
                 }
+                .padding(12.dp)
             ,
             tint = Color.White,
             painter = painterResource(id = R.drawable.ic_player_skip),
@@ -1492,16 +1517,12 @@ fun PlayerFull(
         Icon(
             modifier = Modifier
                 .size(46.dp)
+                .pressScale(repeatSource, 0.94f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                .padding(10.dp)
-                .drawWithContent {
-                    drawContent()
-                    if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
-                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
-                }
-                .pressable {
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                .pressGlow(repeatSource)
+                .clickable(repeatSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     SongPlayer.cycleRepeat()
                     val msg = when (SongPlayer.repeatMode.value) {
                         1 -> context.getString(R.string.repeat_on)
@@ -1509,6 +1530,12 @@ fun PlayerFull(
                         else -> context.getString(R.string.repeat_off)
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+                .padding(11.dp)
+                .drawWithContent {
+                    drawContent()
+                    if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
                 }
             ,
             tint = if (repeat){
@@ -1538,7 +1565,11 @@ fun PlayerConnectRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
+            // v1.4.1: this row rendered as an EMPTY capsule on his A24 (the "stray thin pill"
+            // under the transport) with the clipped frostPanel. Plain background + hairline
+            // instead - same look, no clip in the path of the row's contents.
+            .background(glassTint, RoundedCornerShape(50))
+            .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, RoundedCornerShape(50))
             .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
     ) {
         // Spotify Connect: current device, opens the device picker.

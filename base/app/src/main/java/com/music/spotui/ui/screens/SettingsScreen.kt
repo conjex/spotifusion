@@ -301,9 +301,8 @@ private fun LanguageRow() {
         Text(stringResource(R.string.settings_item_app_language_title), color = Color.White, fontSize = 16.sp)
         Text(label(current), color = Color(0xFFB3B3B3), fontSize = 12.sp)
     }
-    if (picking) androidx.compose.material3.ModalBottomSheet(
+    if (picking) com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = { picking = false },
-        containerColor = Color(0xFF282828),
     ) {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             item {
@@ -353,7 +352,6 @@ private fun RemoveDownloadsRow() {
     }
     if (ask) androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask = false },
-        containerColor = Color(0xFF282828),
         title = { Text(stringResource(R.string.settings_storage_remove_downloads_dialog_title), color = Color.White) },
         text = { Text(stringResource(R.string.playlist_entity_remove_download_dialog_description), color = Color(0xFFB3B3B3)) },
         confirmButton = {

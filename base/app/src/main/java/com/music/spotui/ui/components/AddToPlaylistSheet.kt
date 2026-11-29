@@ -131,10 +131,9 @@ fun AddToPlaylistSheet(
         }
     }
 
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = androidx.compose.ui.graphics.Color(0xFF1A1A1A),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
             Text(

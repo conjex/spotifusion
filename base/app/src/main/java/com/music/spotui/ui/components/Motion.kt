@@ -28,6 +28,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * Official-app press feedback: the control shrinks a little under the finger and
@@ -62,6 +66,41 @@ fun Modifier.pressHint(onHint: () -> Unit): Modifier = pointerInput(onHint) {
             }
         }
         if (!moved) onHint()
+    }
+}
+
+/**
+ * Press brightening that follows the touch point (the glass "gives" under the finger) plus a
+ * light haptic tick on the way down. One radial gradient and one animated alpha - no
+ * per-frame blur. Place it after the background and inside the control's clip so the glow
+ * takes the control's shape.
+ */
+fun Modifier.pressGlow(source: MutableInteractionSource): Modifier = composed {
+    val pressed by source.collectIsPressedAsState()
+    val glowAlpha by animateFloatAsState(if (pressed) 1f else 0f, tween(140), label = "pressGlow")
+    val touch = remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+    val haptic = LocalHapticFeedback.current
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            touch.value = down.position
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    drawWithContent {
+        drawContent()
+        if (glowAlpha > 0.01f && touch.value.isSpecified) {
+            drawCircle(
+                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.20f * glowAlpha),
+                    1f to Color.Transparent,
+                    center = touch.value,
+                    radius = size.maxDimension * 0.95f,
+                ),
+                radius = size.maxDimension * 0.95f,
+                center = touch.value,
+            )
+        }
     }
 }
 

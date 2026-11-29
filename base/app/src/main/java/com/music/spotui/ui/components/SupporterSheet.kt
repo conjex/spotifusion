@@ -95,10 +95,9 @@ fun SupporterSheet(onDismiss: () -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     val level = SupportReminder.level
     // Opened in full: half open, it hid the support buttons at the bottom.
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282828),
     ) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

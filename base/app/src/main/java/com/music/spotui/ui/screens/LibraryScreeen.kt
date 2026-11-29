@@ -85,6 +85,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.CrossFade
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import com.music.spotui.ui.glass.frostGlass
 import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.data.api.Api
 import com.music.spotui.data.api.Response
@@ -259,8 +262,20 @@ fun LibraryScreen(navController: NavController) {
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .height(32.dp)
+                            // v1.4.1: glass chips - translucent gradient frost, no opaque
+                            // slab and no solid white blob when selected.
                             .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) Color(0xFFFFFFFF) else Color(0xFF2A2A2A))
+                            .background(
+                                Brush.verticalGradient(
+                                    if (isSelected) listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.16f))
+                                    else listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f)),
+                                ),
+                            )
+                            .border(
+                                1.dp,
+                                if (isSelected) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f),
+                                RoundedCornerShape(50),
+                            )
                             .clickable {
                                 selectedCategory = if (isSelected) "ALL" else key
                             }
@@ -268,9 +283,9 @@ fun LibraryScreen(navController: NavController) {
                     ) {
                         Text(
                             text = label,
-                            color = if (isSelected) Color.Black else Color.White,
+                            color = Color.White,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         )
                     }
                 }
@@ -282,7 +297,10 @@ fun LibraryScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)
+                // v1.4.1: the sort row is a glass strip now, not flat on black.
+                .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.07f, bottomAlpha = 0.035f)
+                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
         ) {
             var sorting by remember { mutableStateOf(false) }
             if (sorting) LibrarySortSheet(onDismiss = { sorting = false })
@@ -572,7 +590,10 @@ fun SumUpLibraryScreen(
                         ) } finally { if (dragKey == key) finish() }
                     })
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
+                    // v1.4.1: subtle glass rows instead of flat-on-black.
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
+                    .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
+                    .padding(start = 4.dp, end = 8.dp, top = 5.dp, bottom = 5.dp)
             ) {
                 // 64.dp × 64.dp cover (180px in Screenshot 3)
                 LibraryEntryCover(entry, Modifier
@@ -641,13 +662,16 @@ fun SumUpLibraryScreen(
                 modifier = Modifier
                     .pressable(0.96f) { navController.navigate(artistRoute(artist.name, artist.id)) }
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
+                    .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
+                    .padding(start = 4.dp, end = 8.dp, top = 5.dp, bottom = 5.dp)
             ) {
                 GlideImage(
                     transition = CrossFade,
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, CircleShape),
                     model = artist.coverUri,
                     contentScale = ContentScale.Crop,
                     contentDescription = ""
@@ -682,6 +706,8 @@ fun SumUpLibraryScreen(
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 fun LibraryEntryCover(entry: LibraryEntry, modifier: Modifier) {
+    // v1.4.1: a glass hairline edge on every cover.
+    val edged = modifier.then(Modifier.border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, RoundedCornerShape(4.dp)))
     val drawn = when {
         entry.spotifyId == Api.HomeCache.DOWNLOADS_ID -> R.drawable.downloads_cover
         entry.spotifyId == Api.HomeCache.LOCAL_FILES_ID || entry.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX) -> R.drawable.local_files_cover
@@ -689,8 +715,8 @@ fun LibraryEntryCover(entry: LibraryEntry, modifier: Modifier) {
         else -> 0
     }
     // Vector drawables are drawn directly (Glide left them blank).
-    if (drawn != 0) androidx.compose.foundation.Image(painterResource(drawn), contentDescription = null, modifier = modifier)
-    else GlideImage(transition = CrossFade, model = entry.coverUri, contentScale = ContentScale.Crop, contentDescription = "", modifier = modifier)
+    if (drawn != 0) androidx.compose.foundation.Image(painterResource(drawn), contentDescription = null, modifier = edged)
+    else GlideImage(transition = CrossFade, model = entry.coverUri, contentScale = ContentScale.Crop, contentDescription = "", modifier = edged)
 }
 
 /** Library ids of the phone's own playlists (see LocalPlaylists). */
@@ -895,7 +921,8 @@ fun LibraryGridScreen(
                             .fillMaxWidth()
                             .aspectRatio(1f)
                             .clip(CircleShape)
-                            .background(com.music.spotui.ui.theme.ScSecondary),
+                            .background(com.music.spotui.ui.theme.ScSecondary)
+                            .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, CircleShape),
                         model = artist.coverUri,
                         loading = placeholder(R.drawable.sc_user),
                         failure = placeholder(R.drawable.sc_user),
@@ -965,10 +992,9 @@ private fun AccountSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF1A1A1A),
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
             Row(
@@ -1038,7 +1064,7 @@ private fun sortLabel(sort: LibraryOrder.Sort) = when (sort) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibrarySortSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
+    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.filter_and_sort_sort_section_title), color = Color.White, fontSize = 18.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

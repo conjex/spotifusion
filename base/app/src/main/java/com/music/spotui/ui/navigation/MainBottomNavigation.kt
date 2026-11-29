@@ -13,12 +13,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
@@ -27,6 +30,7 @@ import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -48,6 +52,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -186,11 +197,58 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
                         label = "tabGlide",
                     )
+                    // v1.4.1 droplet lens: at drag start we PixelCopy the pill's window
+                    // rect ONCE and the droplet re-draws the strip it covers through an
+                    // AGSL lens (magnify + edge distortion), so icons warp under the
+                    // glass. Sampling is scoped to the pill rect, once per drag - never
+                    // per frame. API 31+ with a working shader gets the lens (his A24 is
+                    // API 34); anything else keeps the plain frost droplet.
+                    val dropletDensity = androidx.compose.ui.platform.LocalDensity.current
+                    val dropletView = androidx.compose.ui.platform.LocalView.current
+                    var dropletSnap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                    var pillWindowRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+                    val lensEffect = remember {
+                        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+                            val shader = android.graphics.RuntimeShader(LENS_AGSL)
+                            shader.setFloatUniform("lensRadius", 32.dp.value * dropletDensity.density)
+                            android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+                        }.getOrNull() else null
+                    }
+                    // Liquid trail + specular tracking: recent droplet positions with their
+                    // timestamps (ring buffer, no per-frame allocations beyond the drag events).
+                    val trail = remember { ArrayDeque<Pair<Float, Long>>() }
+                    val dragVel = remember { mutableFloatStateOf(0f) }
+                    val trailTick = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+                    val dropletDy = (NavBarHeight - 64.dp) / 2f - 10.dp
+                    androidx.compose.runtime.LaunchedEffect(dropletOn) {
+                        while (dropletOn || trail.isNotEmpty()) {
+                            androidx.compose.runtime.withFrameNanos { trailTick.longValue = it }
+                            val now = System.nanoTime()
+                            while (trail.isNotEmpty() && now - trail.first().second > 320_000_000L) trail.removeFirst()
+                        }
+                    }
+                    // Selection capsule geometry: per-tab width = max(label, icon) + even
+                    // padding, measured once; the capsule morphs between widths mid-glide.
+                    val capsuleTextMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val capsuleWidths = navItems.map { item ->
+                        val label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label
+                        remember(label) {
+                            val w = capsuleTextMeasurer.measure(
+                                androidx.compose.ui.text.AnnotatedString(label),
+                                style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            ).size.width.toFloat()
+                            maxOf(w, 22.dp.value * dropletDensity.density) + 24.dp.value * dropletDensity.density
+                        }
+                    }
 
                     Box {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                val b = coords.boundsInWindow()
+                                pillWindowRect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                            }
                             .onSizeChanged { pillWidth = it.width.toFloat() }
                             .then(
                                 if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
@@ -202,6 +260,41 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                                         com.music.spotui.ui.glass.Glass.BarShape,
                                         tintColor = Color(0xFF0E0E0E).copy(alpha = 0.55f),
                                     )
+                                    // v1.4.1: the selection capsule is drawn here, sized to
+                                    // the selected tab's real bounds (icon + label + even
+                                    // padding), centred, morphing width through the whole
+                                    // glide. The old bubble Box double-counted the 12dp pad
+                                    // and wrapped the icon only (his "misalignment" shots).
+                                    .drawBehind {
+                                        val count = navItems.size
+                                        if (count > 0 && capsuleWidths.isNotEmpty()) {
+                                            val tabW = size.width / count
+                                            val i0 = tabGlide.toInt().coerceIn(0, count - 1)
+                                            val i1 = (i0 + 1).coerceAtMost(count - 1)
+                                            val frac = (tabGlide - i0).coerceIn(0f, 1f)
+                                            val w0 = capsuleWidths.getOrElse(i0) { 0f }
+                                            val w1 = capsuleWidths.getOrElse(i1) { 0f }
+                                            val w = (w0 + (w1 - w0) * frac).coerceAtLeast(0f)
+                                            val h = 44.dp.toPx()
+                                            val cx = tabW * (tabGlide + 0.5f)
+                                            val left = (cx - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+                                            val top = (size.height - h) / 2f
+                                            val cr = CornerRadius(h / 2f, h / 2f)
+                                            drawRoundRect(
+                                                color = Color.White.copy(alpha = 0.10f),
+                                                topLeft = Offset(left, top),
+                                                size = Size(w, h),
+                                                cornerRadius = cr,
+                                            )
+                                            drawRoundRect(
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                topLeft = Offset(left, top),
+                                                size = Size(w, h),
+                                                cornerRadius = cr,
+                                                style = Stroke(width = 1.dp.toPx()),
+                                            )
+                                        }
+                                    }
                             )
                             .pointerInput(com.music.spotui.data.preferences.SolidNavBar.on) {
                                 if (com.music.spotui.data.preferences.SolidNavBar.on || navItems.isEmpty()) return@pointerInput
@@ -219,10 +312,34 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                                         dropletHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         dropletHover = tabAt(offset.x)
                                         dropletScope.launch { dropletX.snapTo(clampX(offset.x)) }
+                                        trail.clear()
+                                        dragVel.floatValue = 0f
+                                        // One snapshot per drag, taken as the lens lifts -
+                                        // never re-captured per frame. Async: the droplet
+                                        // shows its frost fallback for the first frames.
+                                        val w = pillWindowRect
+                                        val activity = dropletView.context.findActivity()
+                                        if (w != null && activity != null) {
+                                            val bmp = android.graphics.Bitmap.createBitmap(
+                                                (w.right - w.left).coerceAtLeast(1),
+                                                (w.bottom - w.top).coerceAtLeast(1),
+                                                android.graphics.Bitmap.Config.ARGB_8888,
+                                            )
+                                            runCatching {
+                                                android.view.PixelCopy.request(
+                                                    activity.window, w, bmp,
+                                                    { result -> if (result == android.view.PixelCopy.SUCCESS) dropletSnap = bmp.asImageBitmap() },
+                                                    android.os.Handler(android.os.Looper.getMainLooper()),
+                                                )
+                                            }
+                                        }
                                     },
-                                    onDrag = { change, _ ->
+                                    onDrag = { change, dragAmount ->
                                         change.consume()
                                         val x = clampX(change.position.x)
+                                        dragVel.floatValue = dragVel.floatValue * 0.6f + dragAmount.x * 0.4f
+                                        trail.addLast(x to System.nanoTime())
+                                        while (trail.size > 14) trail.removeFirst()
                                         dropletScope.launch { dropletX.snapTo(x) }
                                         val t = tabAt(x)
                                         if (t != dropletHover) {
@@ -247,23 +364,6 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                             .padding(top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // First child so it draws under the icons, on top of the pill glass.
-                        if (!com.music.spotui.data.preferences.SolidNavBar.on && navItems.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .size(0.dp)
-                                    .offset {
-                                        val pad = 12.dp.toPx()
-                                        val tabW = ((pillWidth - 2 * pad) / navItems.size).coerceAtLeast(0f)
-                                        IntOffset((pad + tabW * (tabGlide + 0.5f) - 26.dp.toPx()).toInt(), 0)
-                                    }
-                                    .requiredSize(52.dp, 36.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.10f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-                            )
-                        }
                         navItems.forEachIndexed { tabIndex, item ->
                             val isSelected = selectedTab == item.route
                             val iconDrawable = when (item.route) {
@@ -297,19 +397,46 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                         }
                     }
 
-                    // The droplet lens: real glass over whatever is behind the bar, with a
-                    // bright rim; squashes a touch while it moves so it reads as liquid.
-                    // Where glass cannot render it degrades to a translucent circle + rim.
+                    // v1.4.1: the liquid trail - a soft glassy smear behind the drag that
+                    // thins and fades over ~300ms. Drawn under the droplet, over the pill.
                     if (dropletScale > 0.01f) {
-                        // v1.4.0: much bigger lens (64dp) with a drop shadow, a bright rim
-                        // and a specular streak; squashes hardest near the ends of the pill.
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .drawBehind {
+                                    trailTick.longValue
+                                    val now = System.nanoTime()
+                                    val cy = (dropletDy + 32.dp).toPx()
+                                    trail.forEach { (x, t) ->
+                                        val f = (1f - (now - t) / 320_000_000f).coerceIn(0f, 1f)
+                                        if (f > 0f) {
+                                            val r = 30.dp.toPx() * (0.45f + 0.55f * f)
+                                            drawCircle(Color.White.copy(alpha = 0.09f * f), radius = r, center = Offset(x, cy))
+                                            drawCircle(
+                                                Color.White.copy(alpha = 0.10f * f),
+                                                radius = r,
+                                                center = Offset(x, cy),
+                                                style = Stroke(1.dp.toPx()),
+                                            )
+                                        }
+                                    }
+                                },
+                        )
+                    }
+
+                    // The droplet lens: refracts the strip of pill it covers (snapshot from
+                    // drag start) through the AGSL shader; the specular follows the touch and
+                    // stretches with the drag direction. Fallback below API 31 or if the
+                    // capture/shader fails: the plain frost droplet. Squash at the ends,
+                    // haptics and the melt are unchanged.
+                    if (dropletScale > 0.01f) {
                         Box(
                             contentAlignment = Alignment.TopStart,
                             modifier = Modifier
                                 .offset {
                                     IntOffset(
                                         (dropletX.value - 32.dp.toPx()).toInt(),
-                                        ((NavBarHeight - 64.dp).toPx() / 2f - 10.dp.toPx()).toInt(),
+                                        dropletDy.toPx().toInt(),
                                     )
                                 }
                                 .size(64.dp)
@@ -323,21 +450,63 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                                     scaleY = dropletScale * (1f - 0.14f * sq)
                                     alpha = dropletScale
                                     shadowElevation = if (dropletScale > 0.5f) 10.dp.toPx() else 0f
-                                    shape = RoundedCornerShape(50)
+                                    shape = CircleShape
                                 }
-                                .frostPanel(
-                                    RoundedCornerShape(50),
-                                    tintColor = Color.White.copy(alpha = 0.14f),
+                                .border(
+                                    1.5.dp,
+                                    Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.28f)),
+                                    ),
+                                    CircleShape,
                                 )
-                                .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
                         ) {
-                            // Specular streak, top-left: the light catch that sells the lens.
+                            val snap = dropletSnap
+                            if (snap != null && lensEffect != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .graphicsLayer { renderEffect = lensEffect }
+                                        .drawBehind {
+                                            val left = dropletX.value - size.width / 2f
+                                            drawImage(snap, topLeft = Offset(-left, -dropletDy.toPx()))
+                                        },
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                )
+                            }
+                            // A glassy wash over the lens.
                             Box(
                                 modifier = Modifier
-                                    .padding(start = 13.dp, top = 9.dp)
-                                    .size(width = 22.dp, height = 10.dp)
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))),
+                                    ),
+                            )
+                            // Specular streak: follows the touch point and stretches in the
+                            // drag direction instead of sitting fixed.
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .offset(y = 11.dp)
+                                    .graphicsLayer {
+                                        val v = dragVel.floatValue.coerceIn(-26f, 26f)
+                                        translationX = -v * 0.7f
+                                        scaleX = 1f + kotlin.math.abs(v) * 0.05f
+                                    }
+                                    .size(width = 26.dp, height = 9.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent),
+                                        ),
+                                    ),
                             )
                         }
                     }
@@ -350,9 +519,36 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
     )
 }
 
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 // Measured from Screenshot 3: 22.dp icon, 4.dp gap, 11.sp label, #B3B3B3 idle / #FFFFFF active.
 private val NavBarHeight = 56.dp
 private val NavIconSize = 22.dp
+
+/**
+ * The droplet's lens: magnifies the sampled strip toward its centre and distorts near the
+ * rim so icons visibly warp, plus a faint caustic edge. Uniforms are set once; nothing is
+ * recompiled per frame.
+ */
+private const val LENS_AGSL = """
+uniform shader content;
+uniform float lensRadius;
+half4 main(float2 frag) {
+    float2 center = float2(lensRadius, lensRadius);
+    float2 d = frag - center;
+    float r = length(d) / lensRadius;
+    if (r >= 1.0) { return content.eval(frag); }
+    float mag = mix(0.80, 1.0, r * r);
+    half4 c = content.eval(center + d * mag);
+    float edge = smoothstep(0.70, 0.96, r) * (1.0 - smoothstep(0.96, 1.0, r));
+    c.rgb = c.rgb + half3(edge * 0.14);
+    return c;
+}
+"""
 
 @Composable
 private fun RowScope.NavBarTab(

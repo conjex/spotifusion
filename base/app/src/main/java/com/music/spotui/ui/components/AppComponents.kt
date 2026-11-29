@@ -64,6 +64,7 @@ import com.music.spotui.data.preferences.isSongLiked
 import com.music.spotui.data.preferences.removeLikedSongId
 import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
+import androidx.compose.foundation.border
 import com.music.spotui.ui.glass.glassPanel
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.theme.AppBackground
@@ -201,11 +202,13 @@ fun MiniPlayer(navController: NavHostController) {
             // where glass cannot render it falls back to that same solid cover tint.
             .glassPanel(
                 cornerShape = RoundedCornerShape(16.dp),
-                // v1.3.0: deeper cover tint + charcoal mix, so the page bleeding under the
-                // mini player no longer muddies the title (still the cover's own colour).
-                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.62f),
+                // v1.4.1: the capture is app-wide (the hazeSource wraps every tab); the 62%
+                // cover tint is what was HIDING it and reading as a solid bar on Library and
+                // Search. 30% keeps the cover's warmth and lets the glass read everywhere.
+                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.30f),
                 fallback = animatedTint,
             )
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

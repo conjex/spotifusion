@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.spotui.ui.glass.frostGlass
 import com.music.spotui.ui.glass.frostPanel
 import com.music.spotui.ui.glass.glassPanel
 import androidx.compose.material.icons.filled.Search
@@ -568,8 +569,10 @@ fun RecentItemRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.pressable(0.96f) { onClick() }
             .fillMaxWidth()
-            
-            .padding(16.dp, 8.dp),
+            // v1.4.1: subtle glass rows - flat rows read unfinished under the glass bar.
+            .padding(8.dp, 2.dp)
+            .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
+            .padding(12.dp, 6.dp),
     ) {
         GlideImage(
             transition = CrossFade,
@@ -1138,11 +1141,12 @@ fun SearchStickyBar(
             modifier = Modifier
                 .weight(1f)
                 .height(if (isActive) 42.dp else 48.dp)
-                // v1.3.0: the bar is frosted glass in both states (the old solid white
-                // pill is gone; text is light in both now).
-                .frostPanel(
+                // v1.4.1: gradient frost with a top-bright hairline - over near-black the
+                // flat tint read as a solid grey box (his screenshots).
+                .frostGlass(
                     if (isActive) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
-                    tintColor = Color.White.copy(alpha = if (isActive) 0.10f else 0.14f),
+                    topAlpha = if (isActive) 0.13f else 0.17f,
+                    bottomAlpha = if (isActive) 0.06f else 0.09f,
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

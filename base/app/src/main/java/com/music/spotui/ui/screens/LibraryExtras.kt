@@ -100,7 +100,6 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SheetColor,
         title = { Text(title, color = Color.White) },
         text = {
             TextField(
@@ -164,7 +163,7 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
             onDismiss()
             navController.navigate(localPlaylistRoute(p.id))
         }
-        else -> ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
+        else -> com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
                 SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.assisted_curation_search_playlist)) { asking = "playlist" }
                 SheetRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { asking = "folder" }
@@ -213,7 +212,7 @@ fun FolderScreen(navController: NavController, uri: String, initialName: String)
             Graph.repository.provideLibraryFolder(uri).collect { r -> if (r is Response.Success) entries = r.data else if (r is Response.Error && entries == null) entries = emptyList() }
         }
     }
-    if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
+    if (menu) com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = { menu = false }) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_playlist_new_playlist_button_text)) { menu = false; newPlaylist = true }
             SheetRow(Icons.Outlined.Edit, stringResource(R.string.context_menu_rename_folder)) { menu = false; renaming = true }
@@ -222,7 +221,6 @@ fun FolderScreen(navController: NavController, uri: String, initialName: String)
     }
     if (deletingFolder) androidx.compose.material3.AlertDialog(
         onDismissRequest = { deletingFolder = false },
-        containerColor = SheetColor,
         text = { Text(stringResource(R.string.folder_delete_confirm, name), color = Color.White) },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
@@ -306,7 +304,7 @@ fun LocalPlaylistScreen(navController: NavController, id: String) {
         LaunchedEffect(Unit) { navController.navigateUp() }
         return
     }
-    if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
+    if (menu) com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = { menu = false }) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             SheetRow(Icons.Outlined.Edit, stringResource(R.string.local_rename)) { menu = false; renaming = true }
             SheetRow(Icons.Outlined.Delete, stringResource(R.string.local_delete_playlist)) {
@@ -370,7 +368,7 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
         }
         return
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
+    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.navigationBarsPadding().heightIn(max = 560.dp)) {
             item {
                 Text(stringResource(R.string.context_menu_add_to_playlist), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
@@ -435,7 +433,7 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
         onDismiss()
     }
     val api = app.myspoti.host.android.MyspotiRuntime.api
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
+    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(entry.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
@@ -459,7 +457,6 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
     }
     if (deleting) androidx.compose.material3.AlertDialog(
         onDismissRequest = { deleting = false },
-        containerColor = SheetColor,
         text = { Text(stringResource(R.string.folder_delete_confirm, entry.name), color = Color.White) },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = { deleting = false; act { api.library.deleteFolder(entry.uri) } }) {

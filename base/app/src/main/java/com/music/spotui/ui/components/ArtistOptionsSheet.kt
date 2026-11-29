@@ -57,7 +57,7 @@ fun ArtistOptionsSheet(artistId: String, artistName: String, onDismiss: () -> Un
             app.myspoti.host.android.MyspotiRuntime.api.extras.isArtistBanned(listOf(uri)).single()
         }.getOrNull()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color(0xFF282828)) {
+    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
             Text(
                 artistName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,

@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
@@ -63,6 +64,24 @@ fun Modifier.frostPanel(
     cornerShape: RoundedCornerShape = Glass.CardShape,
     tintColor: Color = Glass.Fill,
 ): Modifier = this.clip(cornerShape).background(tintColor).border(1.dp, Glass.Hairline, cornerShape)
+
+/**
+ * Static frost with a soft vertical gradient and a top-bright hairline: over near-black a
+ * flat tint reads as a solid box (his Library/Search screenshots), while this still reads
+ * as glass. Same cost as [frostPanel] - one gradient fill, one gradient stroke, no blur.
+ */
+fun Modifier.frostGlass(
+    cornerShape: RoundedCornerShape = Glass.CardShape,
+    topAlpha: Float = 0.14f,
+    bottomAlpha: Float = 0.07f,
+): Modifier = this
+    .clip(cornerShape)
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = topAlpha), Color.White.copy(alpha = bottomAlpha))))
+    .border(
+        1.dp,
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))),
+        cornerShape,
+    )
 
 @Composable
 fun Modifier.glassPanel(

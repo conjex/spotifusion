@@ -176,7 +176,7 @@ fun PlaylistOptionsSheet(
     }
 
     if (!editing) {
-        ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
+        com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
                 Text(
                     page.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -247,7 +247,6 @@ fun PlaylistOptionsSheet(
 
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false },
-        containerColor = Color(0xFF282828),
         text = { Text(stringResource(R.string.playlist_delete_confirm, page.name), color = Color.White) },
         confirmButton = {
             TextButton(onClick = {
@@ -699,7 +698,6 @@ private fun EditPlaylistDialog(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = Color(0xFF282828),
                     contentColor = Color.White,
                     actionContentColor = AppAccent,
                 )
@@ -709,7 +707,6 @@ private fun EditPlaylistDialog(
         if (askDiscard) {
             AlertDialog(
                 onDismissRequest = { askDiscard = false },
-                containerColor = Color(0xFF282828),
                 title = { Text(stringResource(R.string.playlist_discard_title), color = Color.White, fontWeight = FontWeight.Bold) },
                 text = { Text(stringResource(R.string.playlist_discard_body), color = Color(0xFFB3B3B3)) },
                 confirmButton = {

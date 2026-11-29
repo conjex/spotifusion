@@ -51,10 +51,9 @@ private fun openUrl(context: Context, url: String) {
 fun AboutSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     // Opened in full: half open, it hid the support buttons at the bottom.
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282828),
     ) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -96,10 +95,9 @@ fun GitHubSponsorButton(modifier: Modifier = Modifier, label: String = "Sponsor 
 @Composable
 fun SupportSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    ModalBottomSheet(
+    com.music.spotui.ui.glass.GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282828),
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
             Text(stringResource(R.string.support_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
