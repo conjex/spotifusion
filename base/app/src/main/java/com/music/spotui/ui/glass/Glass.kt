@@ -53,6 +53,17 @@ val LocalGlassState: ProvidableCompositionLocal<HazeState?> = compositionLocalOf
  * One liquid-glass surface: blurred, tinted, specular-edged when a [LocalGlassState] source is
  * in scope; an opaque [fallback] panel with a hairline border when it is not.
  */
+/**
+ * Static frost: the same translucent fill + hairline with NO blur pass. Used where nothing
+ * behind the surface moves enough to notice, or where live capture costs too much (screens
+ * rebuilt on every tab switch). Over the app's ambient field it reads as the same glass for
+ * a fraction of the frame cost.
+ */
+fun Modifier.frostPanel(
+    cornerShape: RoundedCornerShape = Glass.CardShape,
+    tintColor: Color = Glass.Fill,
+): Modifier = this.clip(cornerShape).background(tintColor).border(1.dp, Glass.Hairline, cornerShape)
+
 @Composable
 fun Modifier.glassPanel(
     cornerShape: RoundedCornerShape = Glass.CardShape,

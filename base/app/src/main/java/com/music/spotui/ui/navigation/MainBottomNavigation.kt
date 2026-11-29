@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.music.spotui.ui.components.MiniPlayer
+import com.music.spotui.ui.glass.frostPanel
 import com.music.spotui.ui.glass.glassPanel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -175,6 +178,14 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
                         label = "dropletSquash",
                     )
+                    // v1.4.0: the selection indicator glides between tabs instead of
+                    // snapping - a frost capsule sliding under the selected tab's icon,
+                    // same spring language as the droplet.
+                    val tabGlide by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = navItems.indexOfFirst { it.route == selectedTab }.coerceAtLeast(0).toFloat(),
+                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                        label = "tabGlide",
+                    )
 
                     Box {
                     Row(
@@ -195,7 +206,7 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                             .pointerInput(com.music.spotui.data.preferences.SolidNavBar.on) {
                                 if (com.music.spotui.data.preferences.SolidNavBar.on || navItems.isEmpty()) return@pointerInput
                                 val pad = 12.dp.toPx()
-                                val half = 28.dp.toPx()
+                                val half = 32.dp.toPx()
                                 fun clampX(x: Float) = x.coerceIn(pad + half, (pillWidth - pad - half).coerceAtLeast(pad + half))
                                 fun tabAt(x: Float): Int {
                                     val inner = (pillWidth - 2 * pad).coerceAtLeast(1f)
@@ -236,6 +247,23 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                             .padding(top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // First child so it draws under the icons, on top of the pill glass.
+                        if (!com.music.spotui.data.preferences.SolidNavBar.on && navItems.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .size(0.dp)
+                                    .offset {
+                                        val pad = 12.dp.toPx()
+                                        val tabW = ((pillWidth - 2 * pad) / navItems.size).coerceAtLeast(0f)
+                                        IntOffset((pad + tabW * (tabGlide + 0.5f) - 26.dp.toPx()).toInt(), 0)
+                                    }
+                                    .requiredSize(52.dp, 36.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                            )
+                        }
                         navItems.forEachIndexed { tabIndex, item ->
                             val isSelected = selectedTab == item.route
                             val iconDrawable = when (item.route) {
@@ -273,27 +301,45 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                     // bright rim; squashes a touch while it moves so it reads as liquid.
                     // Where glass cannot render it degrades to a translucent circle + rim.
                     if (dropletScale > 0.01f) {
+                        // v1.4.0: much bigger lens (64dp) with a drop shadow, a bright rim
+                        // and a specular streak; squashes hardest near the ends of the pill.
                         Box(
+                            contentAlignment = Alignment.TopStart,
                             modifier = Modifier
                                 .offset {
                                     IntOffset(
-                                        (dropletX.value - 28.dp.toPx()).toInt(),
-                                        ((NavBarHeight - 56.dp).toPx() / 2f - 8.dp.toPx()).toInt(),
+                                        (dropletX.value - 32.dp.toPx()).toInt(),
+                                        ((NavBarHeight - 64.dp).toPx() / 2f - 10.dp.toPx()).toInt(),
                                     )
                                 }
-                                .size(56.dp)
+                                .size(64.dp)
                                 .graphicsLayer {
-                                    scaleX = dropletScale * (1f + 0.14f * dropletSquash)
-                                    scaleY = dropletScale * (1f - 0.10f * dropletSquash)
+                                    val padPx = 12.dp.toPx() + 32.dp.toPx()
+                                    val span = (pillWidth - 2 * padPx).coerceAtLeast(1f)
+                                    val tPos = ((dropletX.value - padPx) / span).coerceIn(0f, 1f)
+                                    val endSquash = (1f - (minOf(tPos, 1f - tPos) / 0.18f)).coerceIn(0f, 1f)
+                                    val sq = maxOf(dropletSquash * 0.7f, endSquash)
+                                    scaleX = dropletScale * (1f + 0.20f * sq)
+                                    scaleY = dropletScale * (1f - 0.14f * sq)
                                     alpha = dropletScale
+                                    shadowElevation = if (dropletScale > 0.5f) 10.dp.toPx() else 0f
+                                    shape = RoundedCornerShape(50)
                                 }
-                                .glassPanel(
+                                .frostPanel(
                                     RoundedCornerShape(50),
-                                    tintColor = Color.White.copy(alpha = 0.12f),
-                                    fallback = Color(0x99242424),
+                                    tintColor = Color.White.copy(alpha = 0.14f),
                                 )
-                                .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
-                        )
+                                .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        ) {
+                            // Specular streak, top-left: the light catch that sells the lens.
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 13.dp, top = 9.dp)
+                                    .size(width = 22.dp, height = 10.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
+                            )
+                        }
                     }
                     }
 

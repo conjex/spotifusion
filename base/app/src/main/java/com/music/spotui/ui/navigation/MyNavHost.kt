@@ -356,6 +356,18 @@ private val sheetRoutes = setOf(Routes.Player.route, Routes.Queue.route)
 
 private fun isTabSwitch(from: NavBackStackEntry, to: NavBackStackEntry) =
     from.destination.route in tabRoutes && to.destination.route in tabRoutes
+
+// Tab switch motion: a quick crossfade + small directional slide, direction following the
+// tab order. During the transition the NavHost keeps BOTH tab destinations composed, so
+// the animation never rebuilds a screen to run.
+private val tabOrder = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+private const val TAB_IN_MS = 220
+private const val TAB_OUT_MS = 180
+private fun tabDir(from: NavBackStackEntry, to: NavBackStackEntry): Int {
+    val a = tabOrder.indexOf(from.destination.route)
+    val b = tabOrder.indexOf(to.destination.route)
+    return if (b >= a) 1 else -1
+}
 private fun NavBackStackEntry.isSheet() = destination.route in sheetRoutes
 
 // Material 3 emphasized curves: quick start, long soft landing (and the reverse to leave).
@@ -366,26 +378,26 @@ internal const val SHEET_IN_MS = 340
 internal const val SHEET_OUT_MS = 240
 
 private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> EnterTransition.None
+    isTabSwitch(from, to) -> fadeIn(tween(TAB_IN_MS, easing = Decelerate)) + slideInHorizontally(tween(TAB_IN_MS, easing = Decelerate)) { tabDir(from, to) * it / 4 }
     to.isSheet() -> slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it }
     else -> slideInHorizontally(tween(PAGE_MS, easing = Decelerate)) { it }
 }
 
 private fun navExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> ExitTransition.None
+    isTabSwitch(from, to) -> fadeOut(tween(TAB_OUT_MS)) + slideOutHorizontally(tween(TAB_IN_MS, easing = Decelerate)) { -tabDir(from, to) * it / 6 }
     // The page stays still under the rising sheet until it covers it.
     to.isSheet() -> fadeOut(tween(durationMillis = 1, delayMillis = SHEET_IN_MS))
     else -> slideOutHorizontally(tween(PAGE_MS, easing = Decelerate)) { -it / 4 }
 }
 
 private fun navPopEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> EnterTransition.None
+    isTabSwitch(from, to) -> fadeIn(tween(TAB_IN_MS, easing = Decelerate)) + slideInHorizontally(tween(TAB_IN_MS, easing = Decelerate)) { tabDir(from, to) * it / 4 }
     from.isSheet() -> EnterTransition.None
     else -> slideInHorizontally(tween(PAGE_MS, easing = Decelerate)) { -it / 4 }
 }
 
 private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> ExitTransition.None
+    isTabSwitch(from, to) -> fadeOut(tween(TAB_OUT_MS)) + slideOutHorizontally(tween(TAB_IN_MS, easing = Decelerate)) { -tabDir(from, to) * it / 6 }
     from.isSheet() -> slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it }
     else -> slideOutHorizontally(tween(PAGE_MS, easing = Decelerate)) { it }
 }

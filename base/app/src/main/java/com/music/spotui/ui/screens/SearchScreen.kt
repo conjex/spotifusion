@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.spotui.ui.glass.frostPanel
 import com.music.spotui.ui.glass.glassPanel
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.Icons
@@ -1109,10 +1110,9 @@ fun SearchStickyBar(
         modifier = Modifier
             .fillMaxWidth()
             // v1.3.0: frosted strip over the results scrolling under it.
-            .glassPanel(
+            .frostPanel(
                 RoundedCornerShape(0.dp),
                 tintColor = Color(0xFF101010).copy(alpha = 0.60f),
-                fallback = Color(AppBackground.toArgb()),
             )
             .padding(
                 horizontal = if (isActive) 12.dp else 16.dp,
@@ -1140,10 +1140,9 @@ fun SearchStickyBar(
                 .height(if (isActive) 42.dp else 48.dp)
                 // v1.3.0: the bar is frosted glass in both states (the old solid white
                 // pill is gone; text is light in both now).
-                .glassPanel(
+                .frostPanel(
                     if (isActive) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                     tintColor = Color.White.copy(alpha = if (isActive) 0.10f else 0.14f),
-                    fallback = if (isActive) Color(0xFF282828) else Color(0xFF2A2A2A),
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

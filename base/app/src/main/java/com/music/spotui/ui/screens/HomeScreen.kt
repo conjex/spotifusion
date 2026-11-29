@@ -84,6 +84,7 @@ import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.navigation.playlistRoute
 import com.music.spotui.ui.theme.AppBackground
+import com.music.spotui.ui.glass.frostPanel
 import com.music.spotui.ui.glass.glassPanel
 import com.music.spotui.ui.theme.AppPalette
 import com.music.spotui.ui.theme.GridBackground
@@ -210,10 +211,11 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(
+                    // v1.4.0 (lag fix): static frost - a live capture here re-registered
+                    // on every tab switch, which was the frame-drop source he reported.
+                    .frostPanel(
                         androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         tintColor = Color(0xFF101010).copy(alpha = 0.60f),
-                        fallback = Color(AppBackground.toArgb()),
                     )
                     .statusBarsPadding()
             ) {

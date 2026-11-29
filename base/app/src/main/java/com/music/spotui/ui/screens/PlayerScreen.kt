@@ -28,6 +28,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.clickable
 import com.music.spotui.ui.components.pressScale
+import com.music.spotui.ui.glass.frostPanel
 import com.music.spotui.ui.glass.glassPanel
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.text.style.TextOverflow
@@ -330,7 +331,9 @@ fun PlayerScreen(navController: NavController) {
         modifier = Modifier
             .graphicsLayer { translationY = pullToClose.offset }
             .fillMaxSize()
-            .hazeSource(playerGlass)
+            // v1.4.0 (lag fix): no hazeSource capture on the player root any more - every
+            // player panel is static frost now, so the whole-screen live-capture pass that
+            // fed them is gone too (the backdrop's own blur is a one-time tiny decode).
             .background(
                 // The tint follows the cover in BOTH modes: AMOLED used to be pure black, and the
                 // colour was asked for anyway (that replaces the halo idea). The screen keeps its
@@ -383,11 +386,13 @@ fun PlayerScreen(navController: NavController) {
         // and the scrim on top keeps every label readable. Skipped when a Canvas clip
         // is already the living backdrop, so the video is never covered.
         if (canvasUrl == null && !videoOn) {
-            // v1.3.0: frosted, not sharp - a real GPU blur (RenderEffect on API 31+,
-            // which the A24 has; below that it stays the sharp image, which still works).
+            // v1.4.0 (lag fix): frost WITHOUT the live full-screen RenderEffect - Glide
+            // decodes the cover at 64px once per track and the smooth upscale IS the blur.
+            // No per-frame GPU blur pass at all.
             GlideImage(
                 transition = CrossFade,
-                modifier = Modifier.fillMaxSize().blur(30.dp),
+                modifier = Modifier.fillMaxSize(),
+                requestBuilderTransform = { it.override(64, 64) },
                 model = songCoverUri,
                 contentScale = ContentScale.Crop,
                 contentDescription = null,
@@ -561,9 +566,11 @@ fun PlayerScreen(navController: NavController) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .glassPanel(
+                        // v1.4.0 (lag fix): static frost - the backdrop is already blurred,
+                        // tinting over it reads the same as a second live blur for zero GPU.
+                        .frostPanel(
                             RoundedCornerShape(28.dp),
-                            // The glass takes the current song's colour (his rule), low
+                            // The frost takes the current song's colour (his rule), low
                             // enough that the artwork blur still reads through it.
                             tintColor = dominentColor.copy(alpha = 0.14f),
                         )
@@ -885,7 +892,7 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
+                .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(closeSource, 0.9f)
                 .clickable(
                     interactionSource = closeSource,
@@ -932,7 +939,7 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
+                .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(menuSource, 0.9f)
                 .clickable(
                     interactionSource = menuSource,
@@ -1230,7 +1237,7 @@ fun LiquidSeekBar(
     )
     androidx.compose.foundation.Canvas(
         modifier = modifier
-            .height(30.dp)
+            .height(34.dp)
             .semantics {
                 contentDescription = seekDescription
                 progressBarRangeInfo = ProgressBarRangeInfo(semanticProgress.value, 0f..1f)
@@ -1259,35 +1266,45 @@ fun LiquidSeekBar(
         clockMs // subscribe the draw to the playback clock
         energy
         val f = fraction().coerceIn(0f, 1f)
-        val barW = 3.dp.toPx()
-        val gap = 3.dp.toPx()
+        // v1.4.0: thicker liquid bars (his note: the first pass read as hairlines).
+        val barW = 3.5.dp.toPx()
+        val gap = 2.dp.toPx()
         val count = ((size.width + gap) / (barW + gap)).toInt().coerceAtLeast(8)
         val maxH = size.height
-        val minH = 2.5.dp.toPx()
+        val minH = 3.dp.toPx()
         val t = clockMs
         var i = 0
         while (i < count) {
             val x = i * (barW + gap) + barW / 2
-            // Per-bar phases from the track seed: every song moves differently, deterministically.
+            // Per-bar phases and a slow height bias from the track seed: bars move
+            // organically and each song has its own silhouette, deterministically.
             val p1 = ((seed * 31 + i * 137) % 628) / 100f
             val p2 = ((seed * 17 + i * 89) % 628) / 100f
-            val wave = 0.52f + 0.34f * kotlin.math.sin(t / 360f + p1) + 0.18f * kotlin.math.sin(t / 163f + p2)
-            val h = minH + (maxH - minH) * (0.10f + 0.90f * energy * wave.coerceIn(0f, 1f))
+            val bias = 0.55f + 0.45f * kotlin.math.sin(i * 0.7f + (seed % 61))
+            val wave = 0.45f + 0.38f * kotlin.math.sin(t / 330f + p1) + 0.25f * kotlin.math.sin(t / 151f + p2)
+            val h = minH + (maxH - minH) * (0.06f + 0.94f * energy * (wave * bias).coerceIn(0f, 1f))
             val played = x <= size.width * f
+            if (played) {
+                // Soft glow under the played bars, one extra cheap draw.
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.22f),
+                    topLeft = androidx.compose.ui.geometry.Offset(x - barW / 2 - 2.dp.toPx(), (maxH - h) / 2 - 2.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(barW + 4.dp.toPx(), h + 4.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW, barW),
+                )
+            }
             drawRoundRect(
-                color = if (played) accent else Color.White.copy(alpha = 0.28f),
+                color = if (played) accent else Color.White.copy(alpha = 0.25f),
                 topLeft = androidx.compose.ui.geometry.Offset(x - barW / 2, (maxH - h) / 2),
                 size = androidx.compose.ui.geometry.Size(barW, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2, barW / 2),
             )
             i++
         }
-        // Position bead riding the progress point.
-        drawCircle(
-            Color.White,
-            radius = 3.5.dp.toPx(),
-            center = androidx.compose.ui.geometry.Offset((size.width * f).coerceIn(6f, size.width - 6f), size.height / 2),
-        )
+        // Position bead: a small glass dot riding the progress point.
+        val beadX = (size.width * f).coerceIn(7f, size.width - 7f)
+        drawCircle(Color.White.copy(alpha = 0.40f), radius = 5.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(beadX, size.height / 2))
+        drawCircle(Color.White, radius = 3.dp.toPx(), center = androidx.compose.ui.geometry.Offset(beadX, size.height / 2))
     }
 }
 
@@ -1331,18 +1348,18 @@ fun PlayerFull(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 25.dp, end = 25.dp, top = 14.dp, bottom = 22.dp)
-            .height(65.dp)
+            .padding(start = 25.dp, end = 25.dp, top = 12.dp, bottom = 20.dp)
+            .height(76.dp)
     ) {
         Icon(
             modifier = Modifier
                 // v1.3.0: static frost circles behind the transport glyphs - no extra blur
                 // pass, they already sit inside the blurred control sheet.
-                .size(42.dp)
+                .size(46.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                .padding(9.dp)
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .padding(10.dp)
                 .drawWithContent {
                     drawContent()
                     if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
@@ -1392,10 +1409,10 @@ fun PlayerFull(
         Icon(
             modifier = Modifier
                 .offset(x = 6.dp)
-                .size(48.dp)
+                .size(50.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                 .padding(11.dp)
                 .pressable {
                     // The queue itself is already in shuffled order when shuffle
@@ -1408,8 +1425,8 @@ fun PlayerFull(
             contentDescription = stringResource(R.string.np_content_desc_prev))
         androidx.compose.foundation.layout.Box(
             modifier = Modifier
-                // requiredSize forces an exact 65×65 square matching the 180px circle in the official screenshot.
-                .requiredSize(65.dp)
+                // v1.4.0: 72dp glass puck with depth - rim, deeper frost, specular streak.
+                .requiredSize(72.dp)
                 .pressable(pressedScale = 0.92f) {
                     if (songPlayingState) {
                         SongPlayer.pause()
@@ -1436,14 +1453,22 @@ fun PlayerFull(
                     }
                 }
                 .clip(CircleShape)
-                // v1.3.0: glass puck instead of the solid white disc.
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.40f), CircleShape)
+                .background(Color.White.copy(alpha = 0.20f))
+                .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
             ,
             contentAlignment = Alignment.Center
         ) {
+            // Specular streak, top-left: the light catch that makes it read as glass.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 14.dp, top = 10.dp)
+                    .size(width = 24.dp, height = 11.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
+            )
             com.music.spotui.ui.components.PlayPauseIcon(
-                modifier = Modifier.size(25.dp),
+                modifier = Modifier.size(28.dp),
                 tint = Color.White,
                 playing = songPlayingState,
                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
@@ -1452,10 +1477,10 @@ fun PlayerFull(
         Icon(
             modifier = Modifier
                 .offset(x = (-6).dp)
-                .size(48.dp)
+                .size(50.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                 .padding(11.dp)
                 .pressable {
                     playerViewModel.playNextSongs(queueSongs, context)
@@ -1466,11 +1491,11 @@ fun PlayerFull(
             contentDescription = stringResource(R.string.np_content_desc_next))
         Icon(
             modifier = Modifier
-                .size(42.dp)
+                .size(46.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                .padding(9.dp)
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .padding(10.dp)
                 .drawWithContent {
                     drawContent()
                     if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
@@ -1513,7 +1538,7 @@ fun PlayerConnectRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
+            .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
             .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
     ) {
         // Spotify Connect: current device, opens the device picker.
@@ -1832,7 +1857,7 @@ private fun NowPlayingArtistAndCreditsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(RoundedCornerShape(16.dp))
+                .frostPanel(RoundedCornerShape(16.dp))
                 .clickable { openArtistPage() }
         ) {
             val heroImg = artistData?.headerImage?.ifBlank { artistData.avatarImage }.orEmpty()
@@ -1971,7 +1996,7 @@ private fun NowPlayingArtistAndCreditsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(RoundedCornerShape(16.dp))
+                    .frostPanel(RoundedCornerShape(16.dp))
                     .padding(vertical = 16.dp),
             ) {
                 Row(
@@ -2118,7 +2143,7 @@ private fun NowPlayingArtistAndCreditsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(RoundedCornerShape(16.dp))
+                .frostPanel(RoundedCornerShape(16.dp))
                 .padding(16.dp),
         ) {
             Row(
