@@ -1,6 +1,6 @@
 name: glass-release
 
-# One-shot: applies 1-liquid-glass.patch (committed alongside), runs the tests,
+# One-shot: applies 2-liquid-glass-v2.patch (committed alongside), runs the tests,
 # builds the APK, commits the change to main and publishes the APK as a release.
 on:
   workflow_dispatch:
@@ -19,8 +19,8 @@ jobs:
       - name: Apply the Liquid Glass patch
         run: |
           set -euo pipefail
-          git apply --check 1-liquid-glass.patch
-          git apply 1-liquid-glass.patch
+          git apply --check 2-liquid-glass-v2.patch
+          git apply 2-liquid-glass-v2.patch
           git status --short
 
       - uses: actions/setup-java@v6
