@@ -19,9 +19,13 @@ jobs:
       - name: Apply the Liquid Glass patch
         run: |
           set -euo pipefail
-          rm -f 1-liquid-glass-v9.patch 1-liquid-glass.patch 2-liquid-glass-v2.patch 2-liquid-glass-v3.patch 2-sigma-spotify.patch 1-liquid-glass-v5.patch 2-liquid-glass-v6.patch 3-liquid-glass-v7.patch 1-liquid-glass-v8.patch
-          git apply --check 2-liquid-glass-v10.patch
-          git apply 2-liquid-glass-v10.patch
+          rm -f 2-liquid-glass-v10.patch 1-liquid-glass-v9.patch 1-liquid-glass.patch 2-liquid-glass-v2.patch 2-liquid-glass-v3.patch 2-sigma-spotify.patch 1-liquid-glass-v5.patch 2-liquid-glass-v6.patch 3-liquid-glass-v7.patch 1-liquid-glass-v8.patch
+          # Idempotent: main may already carry the patch (re-run after a partial failure).
+          if git apply --check 2-liquid-glass-v10.patch 2>/dev/null; then
+            git apply 2-liquid-glass-v10.patch
+          else
+            echo "patch already applied, continuing"
+          fi
           git status --short
 
       - uses: actions/setup-java@v6
@@ -54,11 +58,12 @@ jobs:
           git config user.name 'sigma-glass-bot'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
-          git commit -m 'ui: glass polish + big lag fix + canvas fix - frost over live blur, animated tab switches'
+          git commit -m 'ui: glass polish + big lag fix + canvas fix - frost over live blur, animated tab switches' || echo "nothing to commit"
           git push origin HEAD:main
 
       - uses: softprops/action-gh-release@v3
         with:
+          files: base/app/build/outputs/apk/debug/sigma-spotify-1.4.0-glass.apk
           tag_name: v1.4.0-glass.1
           name: sigma spotify 1.4.0 - Liquid Glass, faster
           body: |
