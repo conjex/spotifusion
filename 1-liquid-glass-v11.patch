@@ -1,0 +1,1321 @@
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
+index e5402e6..5a98182 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
+@@ -51,10 +51,9 @@ private fun openUrl(context: Context, url: String) {
+ fun AboutSheet(onDismiss: () -> Unit) {
+     val context = LocalContext.current
+     // Opened in full: half open, it hid the support buttons at the bottom.
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-        containerColor = Color(0xFF282828),
+     ) {
+         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
+@@ -96,10 +95,9 @@ fun GitHubSponsorButton(modifier: Modifier = Modifier, label: String = "Sponsor
+ @Composable
+ fun SupportSheet(onDismiss: () -> Unit) {
+     val context = LocalContext.current
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-        containerColor = Color(0xFF282828),
+     ) {
+         androidx.compose.foundation.layout.Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+             Text(stringResource(R.string.support_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AddToPlaylistSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/AddToPlaylistSheet.kt
+index d5795d8..7a7414f 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AddToPlaylistSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AddToPlaylistSheet.kt
+@@ -131,10 +131,9 @@ fun AddToPlaylistSheet(
+         }
+     }
+ 
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = sheetState,
+-        containerColor = androidx.compose.ui.graphics.Color(0xFF1A1A1A),
+     ) {
+         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
+             Text(
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+index 704b8ce..5c81e36 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+@@ -64,6 +64,7 @@ import com.music.spotui.data.preferences.isSongLiked
+ import com.music.spotui.data.preferences.removeLikedSongId
+ import com.music.spotui.di.Palette
+ import com.music.spotui.di.SongPlayer
++import androidx.compose.foundation.border
+ import com.music.spotui.ui.glass.glassPanel
+ import com.music.spotui.ui.navigation.Routes
+ import com.music.spotui.ui.theme.AppBackground
+@@ -201,11 +202,13 @@ fun MiniPlayer(navController: NavHostController) {
+             // where glass cannot render it falls back to that same solid cover tint.
+             .glassPanel(
+                 cornerShape = RoundedCornerShape(16.dp),
+-                // v1.3.0: deeper cover tint + charcoal mix, so the page bleeding under the
+-                // mini player no longer muddies the title (still the cover's own colour).
+-                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.62f),
++                // v1.4.1: the capture is app-wide (the hazeSource wraps every tab); the 62%
++                // cover tint is what was HIDING it and reading as a solid bar on Library and
++                // Search. 30% keeps the cover's warmth and lets the glass read everywhere.
++                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.30f),
+                 fallback = animatedTint,
+             )
++            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+     ) {
+         Row(
+             verticalAlignment = Alignment.CenterVertically,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/ArtistOptionsSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/ArtistOptionsSheet.kt
+index 07749c0..0c5f0c0 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/ArtistOptionsSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/ArtistOptionsSheet.kt
+@@ -57,7 +57,7 @@ fun ArtistOptionsSheet(artistId: String, artistName: String, onDismiss: () -> Un
+             app.myspoti.host.android.MyspotiRuntime.api.extras.isArtistBanned(listOf(uri)).single()
+         }.getOrNull()
+     }
+-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color(0xFF282828)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
+             Text(
+                 artistName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/EpisodeSheets.kt b/base/app/src/main/java/com/music/spotui/ui/components/EpisodeSheets.kt
+index 185868f..4a393f8 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/EpisodeSheets.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/EpisodeSheets.kt
+@@ -115,7 +115,7 @@ fun EpisodeOptionsSheet(
+     // The + / ✓ follows Spotify's library: ask once for this episode's saved state.
+     androidx.compose.runtime.LaunchedEffect(song.url) { SongPlayer.requestSaved(song.spotifyUri) }
+     val saved = SongPlayer.library[song.spotifyUri] == true
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sheet) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(20.dp, 4.dp, 20.dp, 16.dp)) {
+                 GlideImage(
+@@ -243,7 +243,7 @@ fun speedLabel(speed: Double): String =
+ @Composable
+ fun PodcastSpeedSheet(onDismiss: () -> Unit) {
+     val current = SongPlayer.speed.value
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sheet) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
+             Text(
+                 stringResource(R.string.playback_speed),
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/Motion.kt b/base/app/src/main/java/com/music/spotui/ui/components/Motion.kt
+index 023048a..9dbb45a 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/Motion.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/Motion.kt
+@@ -65,6 +65,41 @@ fun Modifier.pressHint(onHint: () -> Unit): Modifier = pointerInput(onHint) {
+     }
+ }
+ 
++/**
++ * Press brightening that follows the touch point (the glass "gives" under the finger) plus a
++ * light haptic tick on the way down. One radial gradient and one animated alpha - no
++ * per-frame blur. Place it after the background and inside the control's clip so the glow
++ * takes the control's shape.
++ */
++fun Modifier.pressGlow(source: MutableInteractionSource): Modifier = composed {
++    val pressed by source.collectIsPressedAsState()
++    val glowAlpha by animateFloatAsState(if (pressed) 1f else 0f, tween(140), label = "pressGlow")
++    val touch = remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
++    val haptic = androidx.compose.ui.hapticfeedback.LocalHapticFeedback.current
++    pointerInput(Unit) {
++        awaitEachGesture {
++            val down = awaitFirstDown(requireUnconsumed = false)
++            touch.value = down.position
++            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
++        }
++    }
++    androidx.compose.ui.draw.drawWithContent {
++        drawContent()
++        if (glowAlpha > 0.01f && touch.value.isSpecified) {
++            drawCircle(
++                brush = androidx.compose.ui.graphics.Brush.radialGradient(
++                    0f to Color.White.copy(alpha = 0.20f * glowAlpha),
++                    1f to Color.Transparent,
++                    center = touch.value,
++                    radius = size.maxDimension * 0.95f,
++                ),
++                radius = size.maxDimension * 0.95f,
++                center = touch.value,
++            )
++        }
++    }
++}
++
+ /** The shrink of [pressable], for a control whose clickable sits further down the chain. */
+ fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
+     val pressed by source.collectIsPressedAsState()
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt b/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
+index f302511..340ee84 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
+@@ -127,7 +127,7 @@ fun DevicesSheet(onDismiss: () -> Unit) {
+     val route = rememberAudioRoute()
+     val headphones = remote == null && route.kind != AudioRoute.Kind.SPEAKER
+     if (quality) QualitySheet(onDismiss = { quality = false })
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+             Text(
+                 stringResource(R.string.listen_on),
+@@ -248,7 +248,7 @@ private fun QualitySheet(onDismiss: () -> Unit) {
+             if (bitrate <= 0) "" else "${codecName(mime)} · ${bitrate / 1000} kbit/s"
+         }
+     }
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+             Text(stringResource(R.string.quality_sheet_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+@@ -366,7 +366,7 @@ private object JamLinks {
+ @Composable
+ fun SleepTimerSheet(onDismiss: () -> Unit) {
+     val active = SongPlayer.sleepEndsAt.value != null
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+             Text(
+                 stringResource(R.string.context_menu_sleep_timer),
+@@ -426,12 +426,11 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
+     // through this state.
+     val listState = rememberLazyListState()
+ 
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+         // v1.3.0: frosted charcoal sheet - a bottom sheet is its own window with nothing
+         // capturable behind it, so this is a translucent static frost, not live blur.
+-        containerColor = Color(0xEC161616),
+     ) {
+         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).navigationBarsPadding()) {
+             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/PlaylistOptionsSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/PlaylistOptionsSheet.kt
+index 1b8d7cf..4682a8e 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/PlaylistOptionsSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/PlaylistOptionsSheet.kt
+@@ -176,7 +176,7 @@ fun PlaylistOptionsSheet(
+     }
+ 
+     if (!editing) {
+-        ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
++        com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+                 Text(
+                     page.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+@@ -247,7 +247,6 @@ fun PlaylistOptionsSheet(
+ 
+     if (deleting) AlertDialog(
+         onDismissRequest = { deleting = false },
+-        containerColor = Color(0xFF282828),
+         text = { Text(stringResource(R.string.playlist_delete_confirm, page.name), color = Color.White) },
+         confirmButton = {
+             TextButton(onClick = {
+@@ -699,7 +698,6 @@ private fun EditPlaylistDialog(
+             ) { data ->
+                 Snackbar(
+                     snackbarData = data,
+-                    containerColor = Color(0xFF282828),
+                     contentColor = Color.White,
+                     actionContentColor = AppAccent,
+                 )
+@@ -709,7 +707,6 @@ private fun EditPlaylistDialog(
+         if (askDiscard) {
+             AlertDialog(
+                 onDismissRequest = { askDiscard = false },
+-                containerColor = Color(0xFF282828),
+                 title = { Text(stringResource(R.string.playlist_discard_title), color = Color.White, fontWeight = FontWeight.Bold) },
+                 text = { Text(stringResource(R.string.playlist_discard_body), color = Color(0xFFB3B3B3)) },
+                 confirmButton = {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/QualityPickers.kt b/base/app/src/main/java/com/music/spotui/ui/components/QualityPickers.kt
+index 67bdab4..bec7d1e 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/QualityPickers.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/QualityPickers.kt
+@@ -128,7 +128,6 @@ fun DownloadAskHost() {
+     )
+     androidx.compose.material3.AlertDialog(
+         onDismissRequest = { DownloadAsk.pending = null },
+-        containerColor = Color(0xFF282828),
+         title = { Text(stringResource(R.string.quality_download_title), color = Color.White) },
+         text = {
+             Column {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/SavedInSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/SavedInSheet.kt
+index 0419ed9..5f98259 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/SavedInSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/SavedInSheet.kt
+@@ -181,10 +181,9 @@ fun SavedInSheet(
+         onDismiss()
+     }
+ 
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = sheetState,
+-        containerColor = Color(0xFF1A1A1A),
+     ) {
+         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
+             Row(
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/SongOptionsSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/SongOptionsSheet.kt
+index 1142518..a96cec4 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/SongOptionsSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/SongOptionsSheet.kt
+@@ -131,10 +131,9 @@ fun SongOptionsSheet(
+     val downloadKey = episodeKey ?: song.spotifyTrackId
+     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+ 
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = sheetState,
+-        containerColor = MenuSheetColor,
+     ) {
+         Column(modifier = Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
+             Row(
+@@ -371,7 +370,7 @@ private fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit) {
+         value = runCatching { app.myspoti.host.android.MyspotiRuntime.api.extras.credits("spotify:track:${song.spotifyTrackId}") }
+             .getOrDefault(app.myspoti.api.Credits(emptyList()))
+     }
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+             Text(stringResource(R.string.track_credits), color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                 modifier = Modifier.padding(20.dp, 8.dp))
+@@ -392,7 +391,7 @@ private fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit) {
+ @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+ @Composable
+ private fun SpeedSheet(onDismiss: () -> Unit) {
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+             Text(stringResource(R.string.playback_speed), color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                 modifier = Modifier.padding(20.dp, 8.dp))
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/SupporterSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/SupporterSheet.kt
+index ac625ef..c6410a8 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/SupporterSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/SupporterSheet.kt
+@@ -95,10 +95,9 @@ fun SupporterSheet(onDismiss: () -> Unit) {
+     var choosing by remember { mutableStateOf(false) }
+     val level = SupportReminder.level
+     // Opened in full: half open, it hid the support buttons at the bottom.
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-        containerColor = Color(0xFF282828),
+     ) {
+         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+             Row(verticalAlignment = Alignment.CenterVertically) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt b/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt
+index 0bb215f..a6d8398 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt
+@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.unit.dp
+ import dev.chrisbanes.haze.HazeInput
+@@ -64,6 +65,24 @@ fun Modifier.frostPanel(
+     tintColor: Color = Glass.Fill,
+ ): Modifier = this.clip(cornerShape).background(tintColor).border(1.dp, Glass.Hairline, cornerShape)
+ 
++/**
++ * Static frost with a soft vertical gradient and a top-bright hairline: over near-black a
++ * flat tint reads as a solid box (his Library/Search screenshots), while this still reads
++ * as glass. Same cost as [frostPanel] - one gradient fill, one gradient stroke, no blur.
++ */
++fun Modifier.frostGlass(
++    cornerShape: RoundedCornerShape = Glass.CardShape,
++    topAlpha: Float = 0.14f,
++    bottomAlpha: Float = 0.07f,
++): Modifier = this
++    .clip(cornerShape)
++    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = topAlpha), Color.White.copy(alpha = bottomAlpha))))
++    .border(
++        1.dp,
++        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))),
++        cornerShape,
++    )
++
+ @Composable
+ fun Modifier.glassPanel(
+     cornerShape: RoundedCornerShape = Glass.CardShape,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/glass/SheetGlass.kt b/base/app/src/main/java/com/music/spotui/ui/glass/SheetGlass.kt
+new file mode 100644
+index 0000000..7e654be
+--- /dev/null
++++ b/base/app/src/main/java/com/music/spotui/ui/glass/SheetGlass.kt
+@@ -0,0 +1,119 @@
++package com.music.spotui.ui.glass
++
++import android.app.Activity
++import android.content.Context
++import android.content.ContextWrapper
++import android.graphics.Bitmap
++import android.graphics.Rect
++import android.os.Handler
++import android.os.Looper
++import android.view.PixelCopy
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.SheetState
++import androidx.compose.material3.rememberModalBottomSheetState
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.IntSize
++
++/**
++ * Glass for the app's bottom sheets (v1.4.1). ModalBottomSheet lives in its own window, so
++ * the live Haze capture cannot see the app behind it. Instead the sheet snapshots the
++ * activity window ONCE when it opens (PixelCopy excludes the sheet's own dialog window),
++ * blurs the shot with a cheap 8x downscale, and draws it bottom-aligned behind a dark tint:
++ * real frosted glass over the app, computed once per open, never per frame. If the capture
++ * fails the sheet is a plain translucent dark panel in the same shape.
++ */
++private val SheetTint = Color(0xFF101010).copy(alpha = 0.62f)
++private val SheetTintFallback = Color(0xFF161616).copy(alpha = 0.94f)
++
++private tailrec fun Context.findActivity(): Activity? = when (this) {
++    is Activity -> this
++    is ContextWrapper -> baseContext.findActivity()
++    else -> null
++}
++
++private fun blur(src: Bitmap): Bitmap {
++    val w = (src.width / 8).coerceAtLeast(1)
++    val h = (src.height / 8).coerceAtLeast(1)
++    val small = Bitmap.createScaledBitmap(src, w, h, true)
++    val out = Bitmap.createScaledBitmap(small, src.width, src.height, true)
++    if (small !== out) small.recycle()
++    src.recycle()
++    return out
++}
++
++@Composable
++private fun rememberSheetBackdrop(): ImageBitmap? {
++    val context = LocalContext.current
++    val backdrop = remember { mutableStateOf<ImageBitmap?>(null) }
++    androidx.compose.runtime.LaunchedEffect(Unit) {
++        val activity = context.findActivity() ?: return@LaunchedEffect
++        val view = activity.window?.decorView ?: return@LaunchedEffect
++        val w = view.width
++        val h = view.height
++        if (w <= 0 || h <= 0) return@LaunchedEffect
++        runCatching {
++            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++            PixelCopy.request(activity.window, Rect(0, 0, w, h), bmp, { result ->
++                if (result == PixelCopy.SUCCESS) {
++                    backdrop.value = runCatching { blur(bmp).asImageBitmap() }.getOrNull()
++                } else {
++                    bmp.recycle()
++                }
++            }, Handler(Looper.getMainLooper()))
++        }
++    }
++    return backdrop.value
++}
++
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++fun GlassBottomSheet(
++    onDismissRequest: () -> Unit,
++    sheetState: SheetState = rememberModalBottomSheetState(),
++    content: @Composable ColumnScope.() -> Unit,
++) {
++    ModalBottomSheet(
++        onDismissRequest = onDismissRequest,
++        sheetState = sheetState,
++        containerColor = Color.Transparent,
++    ) {
++        val backdrop = rememberSheetBackdrop()
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .drawBehind {
++                    val shot = backdrop
++                    if (shot != null) {
++                        // Bottom-aligned: the sheet is bottom-anchored and full-width, so the
++                        // capture's bottom edge lines up with the sheet's bottom edge and the
++                        // app appears to continue, frosted, inside the sheet.
++                        drawImage(
++                            image = shot,
++                            srcOffset = IntOffset.Zero,
++                            srcSize = IntSize(shot.width, shot.height),
++                            dstOffset = IntOffset(0, size.height.toInt() - shot.height),
++                            dstSize = IntSize(size.width.toInt(), shot.height),
++                        )
++                        drawRect(SheetTint)
++                    } else {
++                        drawRect(SheetTintFallback)
++                    }
++                },
++        ) {
++            content()
++        }
++    }
++}
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+index 212038e..8c67182 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutVertically
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
++import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -27,6 +28,7 @@ import androidx.compose.foundation.interaction.Interaction
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.offset
+@@ -48,6 +50,12 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.asComposeRenderEffect
++import androidx.compose.ui.graphics.drawscope.Stroke
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
+@@ -186,11 +194,54 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                         label = "tabGlide",
+                     )
++                    // v1.4.1 droplet lens: the pill renders into barLayer; at drag start we
++                    // snapshot it ONCE and the droplet re-draws the strip it covers through
++                    // an AGSL lens (magnify + edge distortion), so icons warp under the
++                    // glass. Sampling is scoped to the droplet rect, never the screen. API
++                    // 31+ with a working shader gets the lens (his A24 is API 34); anything
++                    // else keeps the plain frost droplet.
++                    val dropletDensity = androidx.compose.ui.platform.LocalDensity.current
++                    val barLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
++                    var dropletSnap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
++                    val lensEffect = remember {
++                        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
++                            val shader = android.graphics.RuntimeShader(LENS_AGSL)
++                            shader.setFloatUniform("lensRadius", 32.dp.value * dropletDensity.density)
++                            android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
++                        }.getOrNull() else null
++                    }
++                    // Liquid trail + specular tracking: recent droplet positions with their
++                    // timestamps (ring buffer, no per-frame allocations beyond the drag events).
++                    val trail = remember { ArrayDeque<Pair<Float, Long>>() }
++                    val dragVel = remember { mutableFloatStateOf(0f) }
++                    val trailTick = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
++                    val dropletDy = (NavBarHeight - 64.dp) / 2f - 10.dp
++                    androidx.compose.runtime.LaunchedEffect(dropletOn) {
++                        while (dropletOn || trail.isNotEmpty()) {
++                            androidx.compose.runtime.withFrameNanos { trailTick.longValue = it }
++                            val now = System.nanoTime()
++                            while (trail.isNotEmpty() && now - trail.first().second > 320_000_000L) trail.removeFirst()
++                        }
++                    }
++                    // Selection capsule geometry: per-tab width = max(label, icon) + even
++                    // padding, measured once; the capsule morphs between widths mid-glide.
++                    val capsuleTextMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
++                    val capsuleWidths = navItems.map { item ->
++                        val label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label
++                        remember(label) {
++                            val w = capsuleTextMeasurer.measure(
++                                androidx.compose.ui.text.AnnotatedString(label),
++                                style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium),
++                            ).size.width.toFloat()
++                            maxOf(w, 22.dp.value * dropletDensity.density) + 24.dp.value * dropletDensity.density
++                        }
++                    }
+ 
+                     Box {
+                     Row(
+                         modifier = Modifier
+                             .fillMaxWidth()
++                            .graphicsLayer(barLayer)
+                             .onSizeChanged { pillWidth = it.width.toFloat() }
+                             .then(
+                                 if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
+@@ -202,6 +253,41 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                                         com.music.spotui.ui.glass.Glass.BarShape,
+                                         tintColor = Color(0xFF0E0E0E).copy(alpha = 0.55f),
+                                     )
++                                    // v1.4.1: the selection capsule is drawn here, sized to
++                                    // the selected tab's real bounds (icon + label + even
++                                    // padding), centred, morphing width through the whole
++                                    // glide. The old bubble Box double-counted the 12dp pad
++                                    // and wrapped the icon only (his "misalignment" shots).
++                                    .drawBehind {
++                                        val count = navItems.size
++                                        if (count > 0 && capsuleWidths.isNotEmpty()) {
++                                            val tabW = size.width / count
++                                            val i0 = tabGlide.toInt().coerceIn(0, count - 1)
++                                            val i1 = (i0 + 1).coerceAtMost(count - 1)
++                                            val frac = (tabGlide - i0).coerceIn(0f, 1f)
++                                            val w0 = capsuleWidths.getOrElse(i0) { 0f }
++                                            val w1 = capsuleWidths.getOrElse(i1) { 0f }
++                                            val w = (w0 + (w1 - w0) * frac).coerceAtLeast(0f)
++                                            val h = 44.dp.toPx()
++                                            val cx = tabW * (tabGlide + 0.5f)
++                                            val left = (cx - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
++                                            val top = (size.height - h) / 2f
++                                            val cr = CornerRadius(h / 2f, h / 2f)
++                                            drawRoundRect(
++                                                color = Color.White.copy(alpha = 0.10f),
++                                                topLeft = Offset(left, top),
++                                                size = Size(w, h),
++                                                cornerRadius = cr,
++                                            )
++                                            drawRoundRect(
++                                                color = Color.White.copy(alpha = 0.16f),
++                                                topLeft = Offset(left, top),
++                                                size = Size(w, h),
++                                                cornerRadius = cr,
++                                                style = Stroke(width = 1.dp.toPx()),
++                                            )
++                                        }
++                                    }
+                             )
+                             .pointerInput(com.music.spotui.data.preferences.SolidNavBar.on) {
+                                 if (com.music.spotui.data.preferences.SolidNavBar.on || navItems.isEmpty()) return@pointerInput
+@@ -219,10 +305,18 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                                         dropletHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                         dropletHover = tabAt(offset.x)
+                                         dropletScope.launch { dropletX.snapTo(clampX(offset.x)) }
++                                        trail.clear()
++                                        dragVel.floatValue = 0f
++                                        // One snapshot per drag, taken as the lens lifts -
++                                        // never re-captured per frame.
++                                        dropletScope.launch { dropletSnap = runCatching { barLayer.toImageBitmap() }.getOrNull() }
+                                     },
+-                                    onDrag = { change, _ ->
++                                    onDrag = { change, dragAmount ->
+                                         change.consume()
+                                         val x = clampX(change.position.x)
++                                        dragVel.floatValue = dragVel.floatValue * 0.6f + dragAmount.x * 0.4f
++                                        trail.addLast(x to System.nanoTime())
++                                        while (trail.size > 14) trail.removeFirst()
+                                         dropletScope.launch { dropletX.snapTo(x) }
+                                         val t = tabAt(x)
+                                         if (t != dropletHover) {
+@@ -247,23 +341,6 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                             .padding(top = 6.dp, bottom = 4.dp),
+                         verticalAlignment = Alignment.CenterVertically,
+                     ) {
+-                        // First child so it draws under the icons, on top of the pill glass.
+-                        if (!com.music.spotui.data.preferences.SolidNavBar.on && navItems.isNotEmpty()) {
+-                            Box(
+-                                modifier = Modifier
+-                                    .align(Alignment.CenterVertically)
+-                                    .size(0.dp)
+-                                    .offset {
+-                                        val pad = 12.dp.toPx()
+-                                        val tabW = ((pillWidth - 2 * pad) / navItems.size).coerceAtLeast(0f)
+-                                        IntOffset((pad + tabW * (tabGlide + 0.5f) - 26.dp.toPx()).toInt(), 0)
+-                                    }
+-                                    .requiredSize(52.dp, 36.dp)
+-                                    .clip(RoundedCornerShape(50))
+-                                    .background(Color.White.copy(alpha = 0.10f))
+-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+-                            )
+-                        }
+                         navItems.forEachIndexed { tabIndex, item ->
+                             val isSelected = selectedTab == item.route
+                             val iconDrawable = when (item.route) {
+@@ -297,19 +374,46 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                         }
+                     }
+ 
+-                    // The droplet lens: real glass over whatever is behind the bar, with a
+-                    // bright rim; squashes a touch while it moves so it reads as liquid.
+-                    // Where glass cannot render it degrades to a translucent circle + rim.
++                    // v1.4.1: the liquid trail - a soft glassy smear behind the drag that
++                    // thins and fades over ~300ms. Drawn under the droplet, over the pill.
++                    if (dropletScale > 0.01f) {
++                        Box(
++                            modifier = Modifier
++                                .matchParentSize()
++                                .drawBehind {
++                                    trailTick.longValue
++                                    val now = System.nanoTime()
++                                    val cy = (dropletDy + 32.dp).toPx()
++                                    trail.forEach { (x, t) ->
++                                        val f = (1f - (now - t) / 320_000_000f).coerceIn(0f, 1f)
++                                        if (f > 0f) {
++                                            val r = 30.dp.toPx() * (0.45f + 0.55f * f)
++                                            drawCircle(Color.White.copy(alpha = 0.09f * f), radius = r, center = Offset(x, cy))
++                                            drawCircle(
++                                                Color.White.copy(alpha = 0.10f * f),
++                                                radius = r,
++                                                center = Offset(x, cy),
++                                                style = Stroke(1.dp.toPx()),
++                                            )
++                                        }
++                                    }
++                                },
++                        )
++                    }
++
++                    // The droplet lens: refracts the strip of pill it covers (snapshot from
++                    // drag start) through the AGSL shader; the specular follows the touch and
++                    // stretches with the drag direction. Fallback below API 31 or if the
++                    // capture/shader fails: the plain frost droplet. Squash at the ends,
++                    // haptics and the melt are unchanged.
+                     if (dropletScale > 0.01f) {
+-                        // v1.4.0: much bigger lens (64dp) with a drop shadow, a bright rim
+-                        // and a specular streak; squashes hardest near the ends of the pill.
+                         Box(
+                             contentAlignment = Alignment.TopStart,
+                             modifier = Modifier
+                                 .offset {
+                                     IntOffset(
+                                         (dropletX.value - 32.dp.toPx()).toInt(),
+-                                        ((NavBarHeight - 64.dp).toPx() / 2f - 10.dp.toPx()).toInt(),
++                                        dropletDy.toPx().toInt(),
+                                     )
+                                 }
+                                 .size(64.dp)
+@@ -323,21 +427,63 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                                     scaleY = dropletScale * (1f - 0.14f * sq)
+                                     alpha = dropletScale
+                                     shadowElevation = if (dropletScale > 0.5f) 10.dp.toPx() else 0f
+-                                    shape = RoundedCornerShape(50)
++                                    shape = CircleShape
+                                 }
+-                                .frostPanel(
+-                                    RoundedCornerShape(50),
+-                                    tintColor = Color.White.copy(alpha = 0.14f),
++                                .border(
++                                    1.5.dp,
++                                    Brush.verticalGradient(
++                                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.28f)),
++                                    ),
++                                    CircleShape,
+                                 )
+-                                .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                         ) {
+-                            // Specular streak, top-left: the light catch that sells the lens.
++                            val snap = dropletSnap
++                            if (snap != null && lensEffect != null) {
++                                Box(
++                                    modifier = Modifier
++                                        .fillMaxSize()
++                                        .clip(CircleShape)
++                                        .graphicsLayer { renderEffect = lensEffect }
++                                        .drawBehind {
++                                            val left = dropletX.value - size.width / 2f
++                                            drawImage(snap, topLeft = Offset(-left, -dropletDy.toPx()))
++                                        },
++                                )
++                            } else {
++                                Box(
++                                    modifier = Modifier
++                                        .fillMaxSize()
++                                        .clip(CircleShape)
++                                        .background(Color.White.copy(alpha = 0.14f)),
++                                )
++                            }
++                            // A glassy wash over the lens.
+                             Box(
+                                 modifier = Modifier
+-                                    .padding(start = 13.dp, top = 9.dp)
+-                                    .size(width = 22.dp, height = 10.dp)
++                                    .fillMaxSize()
++                                    .clip(CircleShape)
++                                    .background(
++                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))),
++                                    ),
++                            )
++                            // Specular streak: follows the touch point and stretches in the
++                            // drag direction instead of sitting fixed.
++                            Box(
++                                modifier = Modifier
++                                    .align(Alignment.TopCenter)
++                                    .offset(y = 11.dp)
++                                    .graphicsLayer {
++                                        val v = dragVel.floatValue.coerceIn(-26f, 26f)
++                                        translationX = -v * 0.7f
++                                        scaleX = 1f + kotlin.math.abs(v) * 0.05f
++                                    }
++                                    .size(width = 26.dp, height = 9.dp)
+                                     .clip(RoundedCornerShape(50))
+-                                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
++                                    .background(
++                                        Brush.horizontalGradient(
++                                            listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent),
++                                        ),
++                                    ),
+                             )
+                         }
+                     }
+@@ -354,6 +500,27 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+ private val NavBarHeight = 56.dp
+ private val NavIconSize = 22.dp
+ 
++/**
++ * The droplet's lens: magnifies the sampled strip toward its centre and distorts near the
++ * rim so icons visibly warp, plus a faint caustic edge. Uniforms are set once; nothing is
++ * recompiled per frame.
++ */
++private const val LENS_AGSL = """
++uniform shader content;
++uniform float lensRadius;
++half4 main(float2 frag) {
++    float2 center = float2(lensRadius, lensRadius);
++    float2 d = frag - center;
++    float r = length(d) / lensRadius;
++    if (r >= 1.0) { return content.eval(frag); }
++    float mag = mix(0.80, 1.0, r * r);
++    half4 c = content.eval(center + d * mag);
++    float edge = smoothstep(0.70, 0.96, r) * (1.0 - smoothstep(0.96, 1.0, r));
++    c.rgb = c.rgb + half3(edge * 0.14);
++    return c;
++}
++"""
++
+ @Composable
+ private fun RowScope.NavBarTab(
+     iconRes: Int,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+index 0d70aba..d796450 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+@@ -486,8 +486,7 @@ private fun ProfileSheet(onOpen: (route: String) -> Unit = {}, onDismiss: () ->
+     val name = com.music.spotui.data.api.ProfileCache.name.orEmpty()
+     val avatar = com.music.spotui.data.api.ProfileCache.imageUrl
+     // Opened in full: half-open, the sheet and its list both moved under the finger.
+-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828),
+-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+         androidx.compose.foundation.layout.Column(
+             modifier = Modifier.fillMaxWidth().then(Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars))
+                 .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp),
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/LibraryExtras.kt b/base/app/src/main/java/com/music/spotui/ui/screens/LibraryExtras.kt
+index f166302..5ff6b61 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/LibraryExtras.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/LibraryExtras.kt
+@@ -100,7 +100,6 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
+     var text by remember { mutableStateOf(initial) }
+     AlertDialog(
+         onDismissRequest = onDismiss,
+-        containerColor = SheetColor,
+         title = { Text(title, color = Color.White) },
+         text = {
+             TextField(
+@@ -164,7 +163,7 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
+             onDismiss()
+             navController.navigate(localPlaylistRoute(p.id))
+         }
+-        else -> ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++        else -> com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+                 SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.assisted_curation_search_playlist)) { asking = "playlist" }
+                 SheetRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { asking = "folder" }
+@@ -213,7 +212,7 @@ fun FolderScreen(navController: NavController, uri: String, initialName: String)
+             Graph.repository.provideLibraryFolder(uri).collect { r -> if (r is Response.Success) entries = r.data else if (r is Response.Error && entries == null) entries = emptyList() }
+         }
+     }
+-    if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
++    if (menu) com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = { menu = false }) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+             SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_playlist_new_playlist_button_text)) { menu = false; newPlaylist = true }
+             SheetRow(Icons.Outlined.Edit, stringResource(R.string.context_menu_rename_folder)) { menu = false; renaming = true }
+@@ -222,7 +221,6 @@ fun FolderScreen(navController: NavController, uri: String, initialName: String)
+     }
+     if (deletingFolder) androidx.compose.material3.AlertDialog(
+         onDismissRequest = { deletingFolder = false },
+-        containerColor = SheetColor,
+         text = { Text(stringResource(R.string.folder_delete_confirm, name), color = Color.White) },
+         confirmButton = {
+             androidx.compose.material3.TextButton(onClick = {
+@@ -306,7 +304,7 @@ fun LocalPlaylistScreen(navController: NavController, id: String) {
+         LaunchedEffect(Unit) { navController.navigateUp() }
+         return
+     }
+-    if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
++    if (menu) com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = { menu = false }) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+             SheetRow(Icons.Outlined.Edit, stringResource(R.string.local_rename)) { menu = false; renaming = true }
+             SheetRow(Icons.Outlined.Delete, stringResource(R.string.local_delete_playlist)) {
+@@ -370,7 +368,7 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
+         }
+         return
+     }
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         LazyColumn(Modifier.navigationBarsPadding().heightIn(max = 560.dp)) {
+             item {
+                 Text(stringResource(R.string.context_menu_add_to_playlist), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+@@ -435,7 +433,7 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
+         onDismiss()
+     }
+     val api = app.myspoti.host.android.MyspotiRuntime.api
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+             Text(entry.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
+@@ -459,7 +457,6 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
+     }
+     if (deleting) androidx.compose.material3.AlertDialog(
+         onDismissRequest = { deleting = false },
+-        containerColor = SheetColor,
+         text = { Text(stringResource(R.string.folder_delete_confirm, entry.name), color = Color.White) },
+         confirmButton = {
+             androidx.compose.material3.TextButton(onClick = { deleting = false; act { api.library.deleteFolder(entry.uri) } }) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/LibraryScreeen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/LibraryScreeen.kt
+index dab86d7..a98a884 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/LibraryScreeen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/LibraryScreeen.kt
+@@ -85,6 +85,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
+ import androidx.navigation.NavController
+ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+ import com.bumptech.glide.integration.compose.CrossFade
++import androidx.compose.foundation.border
++import androidx.compose.ui.graphics.Brush
++import com.music.spotui.ui.glass.frostGlass
+ import com.bumptech.glide.integration.compose.GlideImage
+ import com.music.spotui.data.api.Api
+ import com.music.spotui.data.api.Response
+@@ -259,8 +262,20 @@ fun LibraryScreen(navController: NavController) {
+                         contentAlignment = Alignment.Center,
+                         modifier = Modifier
+                             .height(32.dp)
++                            // v1.4.1: glass chips - translucent gradient frost, no opaque
++                            // slab and no solid white blob when selected.
+                             .clip(RoundedCornerShape(50))
+-                            .background(if (isSelected) Color(0xFFFFFFFF) else Color(0xFF2A2A2A))
++                            .background(
++                                Brush.verticalGradient(
++                                    if (isSelected) listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.16f))
++                                    else listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f)),
++                                ),
++                            )
++                            .border(
++                                1.dp,
++                                if (isSelected) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f),
++                                RoundedCornerShape(50),
++                            )
+                             .clickable {
+                                 selectedCategory = if (isSelected) "ALL" else key
+                             }
+@@ -268,9 +283,9 @@ fun LibraryScreen(navController: NavController) {
+                     ) {
+                         Text(
+                             text = label,
+-                            color = if (isSelected) Color.Black else Color.White,
++                            color = Color.White,
+                             fontSize = 13.sp,
+-                            fontWeight = FontWeight.Medium,
++                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                         )
+                     }
+                 }
+@@ -282,7 +297,10 @@ fun LibraryScreen(navController: NavController) {
+             verticalAlignment = Alignment.CenterVertically,
+             modifier = Modifier
+                 .fillMaxWidth()
+-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
++                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)
++                // v1.4.1: the sort row is a glass strip now, not flat on black.
++                .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.07f, bottomAlpha = 0.035f)
++                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+         ) {
+             var sorting by remember { mutableStateOf(false) }
+             if (sorting) LibrarySortSheet(onDismiss = { sorting = false })
+@@ -572,7 +590,10 @@ fun SumUpLibraryScreen(
+                         ) } finally { if (dragKey == key) finish() }
+                     })
+                     .fillMaxWidth()
+-                    .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
++                    // v1.4.1: subtle glass rows instead of flat-on-black.
++                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
++                    .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
++                    .padding(start = 4.dp, end = 8.dp, top = 5.dp, bottom = 5.dp)
+             ) {
+                 // 64.dp × 64.dp cover (180px in Screenshot 3)
+                 LibraryEntryCover(entry, Modifier
+@@ -641,13 +662,16 @@ fun SumUpLibraryScreen(
+                 modifier = Modifier
+                     .pressable(0.96f) { navController.navigate(artistRoute(artist.name, artist.id)) }
+                     .fillMaxWidth()
+-                    .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
++                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
++                    .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
++                    .padding(start = 4.dp, end = 8.dp, top = 5.dp, bottom = 5.dp)
+             ) {
+                 GlideImage(
+                     transition = CrossFade,
+                     modifier = Modifier
+                         .size(64.dp)
+-                        .clip(CircleShape),
++                        .clip(CircleShape)
++                        .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, CircleShape),
+                     model = artist.coverUri,
+                     contentScale = ContentScale.Crop,
+                     contentDescription = ""
+@@ -682,6 +706,8 @@ fun SumUpLibraryScreen(
+ @OptIn(ExperimentalGlideComposeApi::class)
+ @Composable
+ fun LibraryEntryCover(entry: LibraryEntry, modifier: Modifier) {
++    // v1.4.1: a glass hairline edge on every cover.
++    val edged = modifier.then(Modifier.border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, RoundedCornerShape(4.dp)))
+     val drawn = when {
+         entry.spotifyId == Api.HomeCache.DOWNLOADS_ID -> R.drawable.downloads_cover
+         entry.spotifyId == Api.HomeCache.LOCAL_FILES_ID || entry.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX) -> R.drawable.local_files_cover
+@@ -689,8 +715,8 @@ fun LibraryEntryCover(entry: LibraryEntry, modifier: Modifier) {
+         else -> 0
+     }
+     // Vector drawables are drawn directly (Glide left them blank).
+-    if (drawn != 0) androidx.compose.foundation.Image(painterResource(drawn), contentDescription = null, modifier = modifier)
+-    else GlideImage(transition = CrossFade, model = entry.coverUri, contentScale = ContentScale.Crop, contentDescription = "", modifier = modifier)
++    if (drawn != 0) androidx.compose.foundation.Image(painterResource(drawn), contentDescription = null, modifier = edged)
++    else GlideImage(transition = CrossFade, model = entry.coverUri, contentScale = ContentScale.Crop, contentDescription = "", modifier = edged)
+ }
+ 
+ /** Library ids of the phone's own playlists (see LocalPlaylists). */
+@@ -895,7 +921,8 @@ fun LibraryGridScreen(
+                             .fillMaxWidth()
+                             .aspectRatio(1f)
+                             .clip(CircleShape)
+-                            .background(com.music.spotui.ui.theme.ScSecondary),
++                            .background(com.music.spotui.ui.theme.ScSecondary)
++                            .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, CircleShape),
+                         model = artist.coverUri,
+                         loading = placeholder(R.drawable.sc_user),
+                         failure = placeholder(R.drawable.sc_user),
+@@ -965,10 +992,9 @@ private fun AccountSheet(
+ ) {
+     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+     val context = LocalContext.current
+-    ModalBottomSheet(
++    com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = onDismiss,
+         sheetState = sheetState,
+-        containerColor = Color(0xFF1A1A1A),
+     ) {
+         Column(modifier = Modifier.navigationBarsPadding()) {
+             Row(
+@@ -1038,7 +1064,7 @@ private fun sortLabel(sort: LibraryOrder.Sort) = when (sort) {
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+ private fun LibrarySortSheet(onDismiss: () -> Unit) {
+-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+             Text(stringResource(R.string.filter_and_sort_sort_section_title), color = Color.White, fontSize = 18.sp,
+                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/LocalFilesScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/LocalFilesScreen.kt
+index 3a1075a..bc898af 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/LocalFilesScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/LocalFilesScreen.kt
+@@ -222,7 +222,7 @@ private fun LocalFoldersSheet(onChanged: () -> Unit, onDismiss: () -> Unit) {
+     var folders by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+     var version by remember { mutableStateOf(0) }
+     LaunchedEffect(Unit) { folders = LocalMusic.folders(context) }
+-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF282828)) {
++    com.music.spotui.ui.glass.GlassBottomSheet(onDismissRequest = onDismiss) {
+         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+             Text(stringResource(R.string.local_folders_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                 modifier = Modifier.padding(horizontal = 20.dp))
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+index fae45a2..910a794 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+@@ -87,6 +87,8 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import com.music.spotui.ui.components.pressable
++import com.music.spotui.ui.components.pressGlow
++import com.music.spotui.ui.components.pressScale
+ import kotlinx.coroutines.launch
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.input.nestedscroll.nestedScroll
+@@ -1351,21 +1353,26 @@ fun PlayerFull(
+             .padding(start = 25.dp, end = 25.dp, top = 12.dp, bottom = 20.dp)
+             .height(76.dp)
+     ) {
++        // v1.4.1: hoisted press sources so the squash, the touch-point glow and the haptic
++        // tick share one press state per control.
++        val shuffleSource = remember { MutableInteractionSource() }
++        val prevSource = remember { MutableInteractionSource() }
++        val nextSource = remember { MutableInteractionSource() }
++        val repeatSource = remember { MutableInteractionSource() }
++        val puckSource = remember { MutableInteractionSource() }
+         Icon(
+             modifier = Modifier
+-                // v1.3.0: static frost circles behind the transport glyphs - no extra blur
+-                // pass, they already sit inside the blurred control sheet.
++                // v1.4.1: restrained iOS-style glass, not soap bubbles (his words) - darker
++                // gradient frost body, bright only along the top edge, faint lower edge, no
++                // full ring, slightly smaller glyph. Press: the whole circle squashes (0.94
++                // spring), brightens at the touch point, haptic tick. Tap target unchanged.
+                 .size(46.dp)
++                .pressScale(shuffleSource, 0.94f)
+                 .clip(CircleShape)
+-                .background(Color.White.copy(alpha = 0.16f))
+-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+-                .padding(10.dp)
+-                .drawWithContent {
+-                    drawContent()
+-                    if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+-                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
+-                }
+-                .pressable {
++                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
++                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .pressGlow(shuffleSource)
++                .clickable(shuffleSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     // As in Spotify: off → shuffle → smart shuffle (playlists, Liked Songs) → off.
+                     val ctx = SongPlayer.nowPlaying.value.contextUri
+                     when {
+@@ -1395,6 +1402,12 @@ fun PlayerFull(
+                         }
+                     }
+                 }
++                .padding(11.dp)
++                .drawWithContent {
++                    drawContent()
++                    if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
++                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
++                }
+             ,
+             tint = if (shuffle || smartOn){
+                 Color.White
+@@ -1410,24 +1423,46 @@ fun PlayerFull(
+             modifier = Modifier
+                 .offset(x = 6.dp)
+                 .size(50.dp)
++                .pressScale(prevSource, 0.94f)
+                 .clip(CircleShape)
+-                .background(Color.White.copy(alpha = 0.16f))
+-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+-                .padding(11.dp)
+-                .pressable {
++                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
++                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .pressGlow(prevSource)
++                .clickable(prevSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     // The queue itself is already in shuffled order when shuffle
+                     // is on (reordered once at toggle) — never re-shuffle per tap.
+                     playerViewModel.playPreviousSong(queueSongs, context)
+                 }
++                .padding(12.dp)
+             ,
+             tint = Color.White,
+             painter = painterResource(id = R.drawable.ic_player_back),
+             contentDescription = stringResource(R.string.np_content_desc_prev))
+         androidx.compose.foundation.layout.Box(
+             modifier = Modifier
+-                // v1.4.0: 72dp glass puck with depth - rim, deeper frost, specular streak.
++                // v1.4.1: the puck gets the same restrained glass; the specular is a soft
++                // arc along the top edge only (the white blob is gone). Press: squash 0.94,
++                // touch-point glow, haptic tick.
+                 .requiredSize(72.dp)
+-                .pressable(pressedScale = 0.92f) {
++                .pressScale(puckSource, 0.94f)
++                .clip(CircleShape)
++                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))))
++                .border(1.5.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.16f))), CircleShape)
++                .pressGlow(puckSource)
++                .drawWithContent {
++                    drawContent()
++                    val inset = 5.dp.toPx()
++                    drawArc(
++                        color = Color.White.copy(alpha = 0.28f),
++                        startAngle = 200f,
++                        sweepAngle = 140f,
++                        useCenter = false,
++                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
++                        size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
++                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
++                    )
++                }
++                .clickable(puckSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     if (songPlayingState) {
+                         SongPlayer.pause()
+                         playerViewModel.updateSongState(
+@@ -1452,23 +1487,11 @@ fun PlayerFull(
+                         )
+                     }
+                 }
+-                .clip(CircleShape)
+-                .background(Color.White.copy(alpha = 0.20f))
+-                .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+             ,
+             contentAlignment = Alignment.Center
+         ) {
+-            // Specular streak, top-left: the light catch that makes it read as glass.
+-            Box(
+-                modifier = Modifier
+-                    .align(Alignment.TopStart)
+-                    .padding(start = 14.dp, top = 10.dp)
+-                    .size(width = 24.dp, height = 11.dp)
+-                    .clip(RoundedCornerShape(50))
+-                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)))
+-            )
+             com.music.spotui.ui.components.PlayPauseIcon(
+-                modifier = Modifier.size(28.dp),
++                modifier = Modifier.size(26.dp),
+                 tint = Color.White,
+                 playing = songPlayingState,
+                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
+@@ -1478,13 +1501,15 @@ fun PlayerFull(
+             modifier = Modifier
+                 .offset(x = (-6).dp)
+                 .size(50.dp)
++                .pressScale(nextSource, 0.94f)
+                 .clip(CircleShape)
+-                .background(Color.White.copy(alpha = 0.16f))
+-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+-                .padding(11.dp)
+-                .pressable {
++                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
++                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .pressGlow(nextSource)
++                .clickable(nextSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     playerViewModel.playNextSongs(queueSongs, context)
+                 }
++                .padding(12.dp)
+             ,
+             tint = Color.White,
+             painter = painterResource(id = R.drawable.ic_player_skip),
+@@ -1492,16 +1517,12 @@ fun PlayerFull(
+         Icon(
+             modifier = Modifier
+                 .size(46.dp)
++                .pressScale(repeatSource, 0.94f)
+                 .clip(CircleShape)
+-                .background(Color.White.copy(alpha = 0.16f))
+-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+-                .padding(10.dp)
+-                .drawWithContent {
+-                    drawContent()
+-                    if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+-                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
+-                }
+-                .pressable {
++                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
++                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .pressGlow(repeatSource)
++                .clickable(repeatSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     SongPlayer.cycleRepeat()
+                     val msg = when (SongPlayer.repeatMode.value) {
+                         1 -> context.getString(R.string.repeat_on)
+@@ -1510,6 +1531,12 @@ fun PlayerFull(
+                     }
+                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                 }
++                .padding(11.dp)
++                .drawWithContent {
++                    drawContent()
++                    if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
++                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height + 6.dp.toPx()))
++                }
+             ,
+             tint = if (repeat){
+                 Color.White
+@@ -1538,7 +1565,11 @@ fun PlayerConnectRow(
+         modifier = Modifier
+             .fillMaxWidth()
+             .padding(horizontal = 20.dp, vertical = 6.dp)
+-            .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
++            // v1.4.1: this row rendered as an EMPTY capsule on his A24 (the "stray thin pill"
++            // under the transport) with the clipped frostPanel. Plain background + hairline
++            // instead - same look, no clip in the path of the row's contents.
++            .background(glassTint, RoundedCornerShape(50))
++            .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, RoundedCornerShape(50))
+             .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
+     ) {
+         // Spotify Connect: current device, opens the device picker.
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+index b7c75ff..e2cba6c 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import com.music.spotui.ui.glass.frostGlass
+ import com.music.spotui.ui.glass.frostPanel
+ import com.music.spotui.ui.glass.glassPanel
+ import androidx.compose.material.icons.filled.Search
+@@ -568,8 +569,10 @@ fun RecentItemRow(
+         verticalAlignment = Alignment.CenterVertically,
+         modifier = Modifier.pressable(0.96f) { onClick() }
+             .fillMaxWidth()
+-            
+-            .padding(16.dp, 8.dp),
++            // v1.4.1: subtle glass rows - flat rows read unfinished under the glass bar.
++            .padding(8.dp, 2.dp)
++            .frostGlass(RoundedCornerShape(12.dp), topAlpha = 0.06f, bottomAlpha = 0.03f)
++            .padding(12.dp, 6.dp),
+     ) {
+         GlideImage(
+             transition = CrossFade,
+@@ -1138,11 +1141,12 @@ fun SearchStickyBar(
+             modifier = Modifier
+                 .weight(1f)
+                 .height(if (isActive) 42.dp else 48.dp)
+-                // v1.3.0: the bar is frosted glass in both states (the old solid white
+-                // pill is gone; text is light in both now).
+-                .frostPanel(
++                // v1.4.1: gradient frost with a top-bright hairline - over near-black the
++                // flat tint read as a solid grey box (his screenshots).
++                .frostGlass(
+                     if (isActive) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
+-                    tintColor = Color.White.copy(alpha = if (isActive) 0.10f else 0.14f),
++                    topAlpha = if (isActive) 0.13f else 0.17f,
++                    bottomAlpha = if (isActive) 0.06f else 0.09f,
+                 )
+                 .clickable(
+                     interactionSource = remember { MutableInteractionSource() },
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+index a83c155..20300cb 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+@@ -301,9 +301,8 @@ private fun LanguageRow() {
+         Text(stringResource(R.string.settings_item_app_language_title), color = Color.White, fontSize = 16.sp)
+         Text(label(current), color = Color(0xFFB3B3B3), fontSize = 12.sp)
+     }
+-    if (picking) androidx.compose.material3.ModalBottomSheet(
++    if (picking) com.music.spotui.ui.glass.GlassBottomSheet(
+         onDismissRequest = { picking = false },
+-        containerColor = Color(0xFF282828),
+     ) {
+         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+             item {
+@@ -353,7 +352,6 @@ private fun RemoveDownloadsRow() {
+     }
+     if (ask) androidx.compose.material3.AlertDialog(
+         onDismissRequest = { ask = false },
+-        containerColor = Color(0xFF282828),
+         title = { Text(stringResource(R.string.settings_storage_remove_downloads_dialog_title), color = Color.White) },
+         text = { Text(stringResource(R.string.playlist_entity_remove_download_dialog_description), color = Color(0xFFB3B3B3)) },
+         confirmButton = {
