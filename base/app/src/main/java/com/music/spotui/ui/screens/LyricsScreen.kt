@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.spotui.ui.glass.glassPanel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -563,8 +564,13 @@ fun InlineLyrics(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp, 8.dp, 16.dp, 40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.background)
+            // Frosted version of the old solid card (v1.2.1): the track's colour stays,
+            // as a tint over live glass; opaque colour again where glass cannot render.
+            .glassPanel(
+                RoundedCornerShape(12.dp),
+                tintColor = accentColor.copy(alpha = 0.22f),
+                fallback = palette.background,
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onExpand() }
             .padding(16.dp),
     ) {

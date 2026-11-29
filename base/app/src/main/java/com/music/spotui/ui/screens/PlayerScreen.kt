@@ -376,8 +376,36 @@ fun PlayerScreen(navController: NavController) {
                     )
             )
         }
-        // The player's own glass layer: its panels blur this backdrop (gradient and Canvas),
-        // never the page left behind it.
+        // Glass backdrop, take two (v1.2.1): the cover itself bleeds across the whole
+        // screen so the glass has something alive to refract. It is a plain sharp image
+        // (no GPU blur pass - the A24 stays at 60): Haze blurs it where each panel sits,
+        // and the scrim on top keeps every label readable. Skipped when a Canvas clip
+        // is already the living backdrop, so the video is never covered.
+        if (canvasUrl == null && !videoOn) {
+            GlideImage(
+                transition = CrossFade,
+                modifier = Modifier.fillMaxSize(),
+                model = songCoverUri,
+                contentScale = ContentScale.Crop,
+                contentDescription = null,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.55f),
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.50f),
+                                Color.Black.copy(alpha = 0.68f),
+                            )
+                        )
+                    )
+            )
+        }
+        // The player's own glass layer: its panels blur this backdrop (gradient, cover
+        // bleed and Canvas), never the page left behind it.
         androidx.compose.runtime.CompositionLocalProvider(com.music.spotui.ui.glass.LocalGlassState provides playerGlass) {
         androidx.compose.foundation.lazy.LazyColumn(
             modifier = Modifier
@@ -419,6 +447,7 @@ fun PlayerScreen(navController: NavController) {
                     onMenuClick = { showMenu = true },
                     np = np,
                     fallbackName = playerViewModel.currentSongAlbum.value,
+                    glassTint = dominentColor.copy(alpha = 0.18f),
                 )
                 Spacer(modifier = Modifier.height(if (compactWindow) 2.dp else 8.dp))
             }
@@ -523,6 +552,20 @@ fun PlayerScreen(navController: NavController) {
             // Immersive mode keeps none of this: the compact strip at the bottom of
             // the screen replaces the title block and every control.
             if (!immersive) {
+                // One frosted sheet under all the controls, the artwork's colour bleeding
+                // through it (the reference look); falls back to an opaque panel.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .glassPanel(
+                            RoundedCornerShape(28.dp),
+                            // The glass takes the current song's colour (his rule), low
+                            // enough that the artwork blur still reads through it.
+                            tintColor = dominentColor.copy(alpha = 0.14f),
+                        )
+                        .padding(top = 8.dp, bottom = 12.dp),
+                ) {
                 PlayerInfo(
                     songTitle = songTitle,
                     songSinger = songSinger,
@@ -590,8 +633,10 @@ fun PlayerScreen(navController: NavController) {
                     coverUri = songCoverUri,
                     onDevices = { showDevices = true },
                     onQueue = { showQueue = true },
+                    glassTint = dominentColor.copy(alpha = 0.18f),
                 )
-                Spacer(modifier = Modifier.height(20.dp))
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
         }
@@ -819,6 +864,7 @@ fun PlayerTopBar(
     onMenuClick: () -> Unit,
     np: SongPlayer.NowPlaying,
     fallbackName: String = "",
+    glassTint: Color = com.music.spotui.ui.glass.Glass.Fill,
 ) {
     val (line1, line2) = playingFromLabels(np, fallbackName)
     val route = contextRoute(np)
@@ -832,7 +878,7 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .glassPanel(RoundedCornerShape(50))
+                .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(closeSource, 0.9f)
                 .clickable(
                     interactionSource = closeSource,
@@ -879,7 +925,7 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .glassPanel(RoundedCornerShape(50))
+                .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(menuSource, 0.9f)
                 .clickable(
                     interactionSource = menuSource,
@@ -1325,6 +1371,7 @@ fun PlayerConnectRow(
     coverUri: String,
     onDevices: () -> Unit,
     onQueue: () -> Unit,
+    glassTint: Color = com.music.spotui.ui.glass.Glass.Fill,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1332,7 +1379,7 @@ fun PlayerConnectRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .glassPanel(RoundedCornerShape(50))
+            .glassPanel(RoundedCornerShape(50), tintColor = glassTint)
             .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
     ) {
         // Spotify Connect: current device, opens the device picker.
