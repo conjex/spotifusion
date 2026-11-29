@@ -1,0 +1,436 @@
+diff --git a/base/app/src/main/java/com/music/spotui/App.kt b/base/app/src/main/java/com/music/spotui/App.kt
+index d4f8b55..8a09a5c 100644
+--- a/base/app/src/main/java/com/music/spotui/App.kt
++++ b/base/app/src/main/java/com/music/spotui/App.kt
+@@ -97,6 +97,28 @@ fun App() {
+                 }
+             ) {
+                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hazeSource(glassState)) {
++                    // v1.3.0 ambient field: a mostly-charcoal room with a faint, desaturated
++                    // whisper of the current cover's colour (18%), so every glass surface has
++                    // something soft to refract. Per his call the theme does NOT take the
++                    // song's colour - this stays near-black and crossfades gently.
++                    val ambientCover = com.music.spotui.di.Graph.currentSongState.coverUri.value
++                    val ambientBase = if (app.myspoti.power.EnergySettings.oledBlack) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121212)
++                    val ambientColor by androidx.compose.animation.animateColorAsState(
++                        targetValue = androidx.compose.ui.graphics.lerp(
++                            com.music.spotui.ui.components.Palette.cachedFirst(ambientCover) ?: androidx.compose.ui.graphics.Color(0xFF1A1A1A),
++                            ambientBase, 0.82f),
++                        animationSpec = androidx.compose.animation.core.tween(600),
++                        label = "ambientGlow",
++                    )
++                    androidx.compose.foundation.layout.Box(
++                        modifier = Modifier
++                            .fillMaxSize()
++                            .background(
++                                androidx.compose.ui.graphics.Brush.verticalGradient(
++                                    listOf(ambientColor, ambientBase)
++                                )
++                            )
++                    )
+                     MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
+                 }
+             }
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+index 3e9a8a4..a1e2ad1 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+@@ -201,7 +201,9 @@ fun MiniPlayer(navController: NavHostController) {
+             // where glass cannot render it falls back to that same solid cover tint.
+             .glassPanel(
+                 cornerShape = RoundedCornerShape(16.dp),
+-                tintColor = animatedTint.copy(alpha = 0.34f),
++                // v1.3.0: deeper cover tint + charcoal mix, so the page bleeding under the
++                // mini player no longer muddies the title (still the cover's own colour).
++                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.62f),
+                 fallback = animatedTint,
+             )
+     ) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+index 99a1338..b510ded 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+@@ -11,6 +11,16 @@ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.slideInVertically
+ import androidx.compose.animation.slideOutVertically
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.unit.IntOffset
++import kotlinx.coroutines.launch
+ import androidx.compose.foundation.interaction.Interaction
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Box
+@@ -142,20 +152,89 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Routes.Home.route) }
+                     if (currentRoute in navItems.map { it.route }) selectedTab = currentRoute!!
+ 
++                    // v1.2.2 droplet: hold the pill ~250ms and a glass lens lifts under the
++                    // finger, follows the drag clamped to the pill, ticks across each tab
++                    // boundary, and melts away when released. A toy only - it never opens
++                    // or switches tabs; plain taps keep working exactly as before.
++                    val dropletHaptic = LocalHapticFeedback.current
++                    val dropletScope = rememberCoroutineScope()
++                    var pillWidth by remember { mutableFloatStateOf(0f) }
++                    var dropletOn by remember { mutableStateOf(false) }
++                    var dropletDrag by remember { mutableStateOf(false) }
++                    var dropletHover by remember { mutableStateOf(-1) }
++                    val dropletX = remember { androidx.compose.animation.core.Animatable(0f) }
++                    val dropletScale by androidx.compose.animation.core.animateFloatAsState(
++                        targetValue = if (dropletOn) 1f else 0f,
++                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
++                        label = "dropletScale",
++                    )
++                    val dropletSquash by androidx.compose.animation.core.animateFloatAsState(
++                        targetValue = if (dropletDrag) 1f else 0f,
++                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
++                        label = "dropletSquash",
++                    )
++
++                    Box {
+                     Row(
+                         modifier = Modifier
+                             .fillMaxWidth()
++                            .onSizeChanged { pillWidth = it.width.toFloat() }
+                             .then(
+                                 if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
+                                 else Modifier
+                                     .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+-                                    .glassPanel(com.music.spotui.ui.glass.Glass.BarShape)
++                                    // v1.3.0: a charcoal scrim in the glass so busy artwork
++                                    // scrolling under it no longer washes the icons out.
++                                    .glassPanel(
++                                        com.music.spotui.ui.glass.Glass.BarShape,
++                                        tintColor = Color(0xFF0E0E0E).copy(alpha = 0.55f),
++                                    )
+                             )
++                            .pointerInput(com.music.spotui.data.preferences.SolidNavBar.on) {
++                                if (com.music.spotui.data.preferences.SolidNavBar.on || navItems.isEmpty()) return@pointerInput
++                                val pad = 12.dp.toPx()
++                                val half = 28.dp.toPx()
++                                fun clampX(x: Float) = x.coerceIn(pad + half, (pillWidth - pad - half).coerceAtLeast(pad + half))
++                                fun tabAt(x: Float): Int {
++                                    val inner = (pillWidth - 2 * pad).coerceAtLeast(1f)
++                                    return (((x - pad) / inner) * navItems.size).toInt().coerceIn(0, navItems.size - 1)
++                                }
++                                detectDragGesturesAfterLongPress(
++                                    onDragStart = { offset ->
++                                        dropletOn = true
++                                        dropletDrag = true
++                                        dropletHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
++                                        dropletHover = tabAt(offset.x)
++                                        dropletScope.launch { dropletX.snapTo(clampX(offset.x)) }
++                                    },
++                                    onDrag = { change, _ ->
++                                        change.consume()
++                                        val x = clampX(change.position.x)
++                                        dropletScope.launch { dropletX.snapTo(x) }
++                                        val t = tabAt(x)
++                                        if (t != dropletHover) {
++                                            dropletHover = t
++                                            dropletHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
++                                        }
++                                    },
++                                    onDragEnd = {
++                                        // Melts away in place; releasing never selects a tab.
++                                        dropletDrag = false
++                                        dropletOn = false
++                                        dropletHover = -1
++                                    },
++                                    onDragCancel = {
++                                        dropletDrag = false
++                                        dropletOn = false
++                                        dropletHover = -1
++                                    },
++                                )
++                            }
+                             .height(NavBarHeight)
+                             .padding(top = 6.dp, bottom = 4.dp),
+                         verticalAlignment = Alignment.CenterVertically,
+                     ) {
+-                        navItems.forEach { item ->
++                        navItems.forEachIndexed { tabIndex, item ->
+                             val isSelected = selectedTab == item.route
+                             val iconDrawable = when (item.route) {
+                                 Routes.Home.route -> if (isSelected) R.drawable.ic_spot_home_filled else R.drawable.ic_spot_home_outline
+@@ -167,6 +246,7 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                                 iconRes = iconDrawable,
+                                 label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
+                                 selected = isSelected,
++                                hovered = dropletHover == tabIndex,
+                                 onClick = {
+                                     if (item.route == selectedTab) {
+                                         if (currentRoute == item.route) {
+@@ -187,6 +267,34 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                         }
+                     }
+ 
++                    // The droplet lens: real glass over whatever is behind the bar, with a
++                    // bright rim; squashes a touch while it moves so it reads as liquid.
++                    // Where glass cannot render it degrades to a translucent circle + rim.
++                    if (dropletScale > 0.01f) {
++                        Box(
++                            modifier = Modifier
++                                .offset {
++                                    IntOffset(
++                                        (dropletX.value - 28.dp.toPx()).toInt(),
++                                        ((NavBarHeight - 56.dp).toPx() / 2f - 8.dp.toPx()).toInt(),
++                                    )
++                                }
++                                .size(56.dp)
++                                .graphicsLayer {
++                                    scaleX = dropletScale * (1f + 0.14f * dropletSquash)
++                                    scaleY = dropletScale * (1f - 0.10f * dropletSquash)
++                                    alpha = dropletScale
++                                }
++                                .glassPanel(
++                                    RoundedCornerShape(50),
++                                    tintColor = Color.White.copy(alpha = 0.12f),
++                                    fallback = Color(0x99242424),
++                                )
++                                .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
++                        )
++                    }
++                    }
++
+                 }
+ 
+             }
+@@ -203,12 +311,19 @@ private fun RowScope.NavBarTab(
+     iconRes: Int,
+     label: String,
+     selected: Boolean,
++    hovered: Boolean = false,
+     onClick: () -> Unit,
+ ) {
+     val tint = if (selected) Color.White else Color(0xFFB3B3B3)
++    // The droplet hovering a tab lifts it and lays a faint glass bubble under it.
++    val hoverBubble by androidx.compose.animation.animateColorAsState(
++        targetValue = if (hovered) Color.White.copy(alpha = 0.12f) else Color.Transparent,
++        animationSpec = androidx.compose.animation.core.tween(150),
++        label = "tabHover",
++    )
+     // Fluid tab feedback: the active icon grows into place on a soft spring.
+     val tabScale by androidx.compose.animation.core.animateFloatAsState(
+-        targetValue = if (selected) 1f else 0.88f,
++        targetValue = if (selected) 1f else if (hovered) 1.12f else 0.88f,
+         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+         label = "tabSelect",
+     )
+@@ -227,6 +342,9 @@ private fun RowScope.NavBarTab(
+         Column(
+             horizontalAlignment = Alignment.CenterHorizontally,
+             verticalArrangement = Arrangement.Center,
++            modifier = Modifier
++                .background(hoverBubble, RoundedCornerShape(50))
++                .padding(horizontal = 10.dp, vertical = 4.dp),
+         ) {
+             Icon(
+                 painter = painterResource(id = iconRes),
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+index f7306a1..1e8a213 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+@@ -83,6 +83,7 @@ import com.music.spotui.ui.navigation.albumRoute
+ import com.music.spotui.ui.navigation.artistRoute
+ import com.music.spotui.ui.navigation.playlistRoute
+ import com.music.spotui.ui.theme.AppBackground
++import com.music.spotui.ui.glass.glassPanel
+ import com.music.spotui.ui.theme.AppPalette
+ import com.music.spotui.ui.theme.GridBackground
+ import com.music.spotui.ui.viewmodel.HomeViewModel
+@@ -99,7 +100,9 @@ fun HomeScreen(navController: NavController){
+     Surface(
+         modifier = Modifier
+             .fillMaxSize()
+-            .background(Color(AppBackground.toArgb()))
++            // v1.3.0: the page is clear, the app's ambient field shows through.
++            .background(Color.Transparent),
++        color = Color.Transparent,
+     ) {
+         val feed = (home as? Response.Success)?.data
+ 
+@@ -198,14 +201,19 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
+         contentPadding = PaddingValues(bottom = com.music.spotui.ui.components.bottomBarsSpace()),
+         modifier = Modifier
+             .fillMaxSize()
+-            .background(Color(AppBackground.toArgb()))
++            .background(Color.Transparent)
+     ) {
+-        // 1:1 spotify-clone Header/Header.tsx sticky top header with #121212 background and shadow
++        // 1:1 spotify-clone Header/Header.tsx sticky top header, now a frosted glass strip
++        // over the scrolling feed (v1.3.0); opaque again where glass cannot render.
+         stickyHeader {
+             Box(
+                 modifier = Modifier
+                     .fillMaxWidth()
+-                    .background(Color(AppBackground.toArgb()))
++                    .glassPanel(
++                        androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
++                        tintColor = Color(0xFF101010).copy(alpha = 0.60f),
++                        fallback = Color(AppBackground.toArgb()),
++                    )
+                     .statusBarsPadding()
+             ) {
+                 HomeHeaderRow(navController, facet, onFacet)
+@@ -239,7 +247,6 @@ private fun HomeHeaderRow(navController: NavController, facet: String, onFacet:
+         verticalAlignment = Alignment.CenterVertically,
+         modifier = Modifier
+             .fillMaxWidth()
+-            .background(Color(AppBackground.toArgb()))
+             .padding(start = 16.dp, top = 12.dp, bottom = 10.dp),
+     ) {
+         val avatarUrl = com.music.spotui.data.api.ProfileCache.imageUrl
+@@ -292,8 +299,18 @@ private fun HomePill(label: String, selected: Boolean = false, onClick: () -> Un
+         contentAlignment = Alignment.Center,
+         modifier = Modifier
+             .height(32.dp)
+-            .clip(RoundedCornerShape(100.dp))
+-            .background(if (selected) Color(0xFF1ED760) else Color(0xFF333333))
++            // Selected keeps the accent fill; the rest are frosted glass capsules (v1.3.0).
++            .then(
++                if (selected) Modifier
++                    .clip(RoundedCornerShape(100.dp))
++                    .background(Color(0xFF1ED760))
++                else Modifier
++                    .glassPanel(
++                        RoundedCornerShape(100.dp),
++                        tintColor = Color.White.copy(alpha = 0.10f),
++                        fallback = Color(0xFF333333),
++                    )
++            )
+             .clickable(onClick = onClick)
+             .padding(horizontal = 16.dp),
+     ) {
+@@ -331,8 +348,13 @@ private fun HomeShortcutGrid(navController: NavController, items: List<HomeItem>
+                             .pressable(0.96f, onPressHint = { prefetchHomeItem(item) }) { onHomeItemClick(navController, item) }
+                             .weight(1f)
+                             .height(48.dp)
+-                            .clip(RoundedCornerShape(4.dp))
+-                            .background(Color(0xFF2A2A2A)),
++                            // v1.3.0: frosted glass tiles, rounded, over the ambient field.
++                            .clip(RoundedCornerShape(12.dp))
++                            .glassPanel(
++                                RoundedCornerShape(12.dp),
++                                tintColor = Color.White.copy(alpha = 0.08f),
++                                fallback = Color(0xFF2A2A2A),
++                            ),
+                     ) {
+                         GlideImage(
+                             transition = CrossFade,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+index 2528bce..187a034 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import com.music.spotui.ui.glass.glassPanel
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Close
+@@ -98,7 +99,9 @@ fun SearchScreen(navController: NavController) {
+     Surface(
+         modifier = Modifier
+             .fillMaxSize()
+-            .background(Color(AppBackground.toArgb()))
++            // v1.3.0: clear page, the app's ambient field shows through.
++            .background(Color.Transparent),
++        color = Color.Transparent,
+     ) {
+         SumUpSearchScreen(navController = navController, searchResults, searchViewModel,
+             loading = results is Response.Loading, failed = results is Response.Error)
+@@ -201,7 +204,7 @@ fun SumUpSearchScreen(
+     Column(
+         modifier = Modifier
+             .fillMaxSize()
+-            .background(Color(AppBackground.toArgb()))
++            .background(Color.Transparent)
+             .statusBarsPadding()
+     ) {
+         if (!searchActive) {
+@@ -341,7 +344,12 @@ fun SumUpSearchScreen(
+                         val q = suggestions[i]
+                         Row(
+                             verticalAlignment = Alignment.CenterVertically,
+-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A2A2A))
++                            modifier = Modifier
++                                .glassPanel(
++                                    RoundedCornerShape(50),
++                                    tintColor = Color.White.copy(alpha = 0.08f),
++                                    fallback = Color(0xFF2A2A2A),
++                                )
+                                 .pressable(0.96f) {
+                                     dismissKeyboard()
+                                     searchViewModel.search(q)
+@@ -1100,7 +1108,12 @@ fun SearchStickyBar(
+         verticalAlignment = Alignment.CenterVertically,
+         modifier = Modifier
+             .fillMaxWidth()
+-            .background(Color(AppBackground.toArgb()))
++            // v1.3.0: frosted strip over the results scrolling under it.
++            .glassPanel(
++                RoundedCornerShape(0.dp),
++                tintColor = Color(0xFF101010).copy(alpha = 0.60f),
++                fallback = Color(AppBackground.toArgb()),
++            )
+             .padding(
+                 horizontal = if (isActive) 12.dp else 16.dp,
+                 vertical = if (isActive) 8.dp else 6.dp,
+@@ -1125,8 +1138,13 @@ fun SearchStickyBar(
+             modifier = Modifier
+                 .weight(1f)
+                 .height(if (isActive) 42.dp else 48.dp)
+-                .clip(if (isActive) RoundedCornerShape(50) else RoundedCornerShape(6.dp))
+-                .background(if (isActive) Color(0xFF282828) else Color.White)
++                // v1.3.0: the bar is frosted glass in both states (the old solid white
++                // pill is gone; text is light in both now).
++                .glassPanel(
++                    if (isActive) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
++                    tintColor = Color.White.copy(alpha = if (isActive) 0.10f else 0.14f),
++                    fallback = if (isActive) Color(0xFF282828) else Color(0xFF2A2A2A),
++                )
+                 .clickable(
+                     interactionSource = remember { MutableInteractionSource() },
+                     indication = null,
+@@ -1139,7 +1157,7 @@ fun SearchStickyBar(
+             if (!isActive) {
+                 Icon(
+                     painter = painterResource(id = R.drawable.ic_spot_search_outline),
+-                    tint = Color(0xFF121212),
++                    tint = Color.White,
+                     contentDescription = "",
+                     modifier = Modifier.size(22.dp),
+                 )
+@@ -1149,13 +1167,11 @@ fun SearchStickyBar(
+                 value = text,
+                 onValueChange = onTextChange,
+                 singleLine = true,
+-                cursorBrush = androidx.compose.ui.graphics.SolidColor(
+-                    if (isActive) com.music.spotui.ui.theme.AppAccent else Color.Black
+-                ),
++                cursorBrush = androidx.compose.ui.graphics.SolidColor(com.music.spotui.ui.theme.AppAccent),
+                 textStyle = TextStyle(
+                     fontFamily = com.music.spotui.ui.theme.AppSans,
+                     fontSize = 15.sp,
+-                    color = if (isActive) Color.White else Color(0xFF121212),
++                    color = Color.White,
+                     fontWeight = if (isActive) FontWeight.Normal else FontWeight.SemiBold,
+                 ),
+                 modifier = Modifier
+@@ -1173,7 +1189,7 @@ fun SearchStickyBar(
+                                 style = TextStyle(
+                                     fontFamily = com.music.spotui.ui.theme.AppSans,
+                                     fontSize = 15.sp,
+-                                    color = if (isActive) Color(0xFFB3B3B3) else Color(0xFF535353),
++                                    color = Color(0xFFB3B3B3),
+                                     fontWeight = if (isActive) FontWeight.Normal else FontWeight.SemiBold,
+                                 ),
+                                 maxLines = 1,
