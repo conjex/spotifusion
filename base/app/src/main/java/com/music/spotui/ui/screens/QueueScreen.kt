@@ -80,7 +80,8 @@ fun QueueScreen(navController: NavController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(com.music.spotui.ui.theme.AppBackground)
+            // v1.3.0: clear page, the app's ambient field shows through.
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .statusBarsPadding()
     ) {
         Row(
@@ -189,7 +190,7 @@ private fun QueueRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { translationY = dragOffsetY }
-            .background(if (isDragging) Color(0xFF1E1E24) else com.music.spotui.ui.theme.AppBackground)
+            .background(if (isDragging) Color(0xFF1E1E24) else Color.White.copy(alpha = 0.05f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

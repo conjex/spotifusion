@@ -425,7 +425,7 @@ private fun ArtistOverviewContent(
                             modifier = Modifier
                                 .width(47.dp)
                                 .height(2.5.dp)
-                                .background(Color(0xFF1ED760)),
+                                .background(Color(0xFFFFFFFF)),
                         )
                     }
                 }
@@ -464,7 +464,7 @@ private fun ArtistOverviewContent(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF1ED760)),
+                                    .background(Color(0xFFFFFFFF)),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Favorite,

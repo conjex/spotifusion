@@ -94,9 +94,9 @@ private fun <T> QualityGroup(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 RadioButton(selected = on, onClick = null, modifier = Modifier.padding(horizontal = 8.dp),
-                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF1DB954), unselectedColor = Color(0xFFB3B3B3)))
+                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFFFFFFF), unselectedColor = Color(0xFFB3B3B3)))
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(stringResource(o.label), color = if (on) Color(0xFF1DB954) else Color.White, fontSize = 16.sp)
+                    Text(stringResource(o.label), color = if (on) Color(0xFFFFFFFF) else Color.White, fontSize = 16.sp)
                     Text(stringResource(o.detail), color = Color(0xFFB3B3B3), fontSize = 12.sp)
                 }
             }

@@ -250,7 +250,7 @@ private fun LocalFoldersSheet(onChanged: () -> Unit, onDismiss: () -> Unit) {
                                 version++
                                 onChanged()
                             },
-                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Color(0xFF1DB954)),
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Color(0xFFFFFFFF)),
                         )
                     }
                 }

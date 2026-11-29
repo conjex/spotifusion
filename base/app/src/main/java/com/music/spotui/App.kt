@@ -97,6 +97,28 @@ fun App() {
                 }
             ) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hazeSource(glassState)) {
+                    // v1.3.0 ambient field: a mostly-charcoal room with a faint, desaturated
+                    // whisper of the current cover's colour (18%), so every glass surface has
+                    // something soft to refract. Per his call the theme does NOT take the
+                    // song's colour - this stays near-black and crossfades gently.
+                    val ambientCover = com.music.spotui.di.Graph.currentSongState.coverUri.value
+                    val ambientBase = if (app.myspoti.power.EnergySettings.oledBlack) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121212)
+                    val ambientColor by androidx.compose.animation.animateColorAsState(
+                        targetValue = androidx.compose.ui.graphics.lerp(
+                            com.music.spotui.di.Palette.cachedFirst(ambientCover) ?: androidx.compose.ui.graphics.Color(0xFF1A1A1A),
+                            ambientBase, 0.82f),
+                        animationSpec = androidx.compose.animation.core.tween(600),
+                        label = "ambientGlow",
+                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(ambientColor, ambientBase)
+                                )
+                            )
+                    )
                     MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
                 }
             }

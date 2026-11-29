@@ -102,7 +102,9 @@ fun ProfileDrawerContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(Color(0xFF1F1F1F))
+                // v1.3.0: frosted charcoal - translucent, so the home content under the
+                // drawer glows through it (static frost, no blur pass).
+                .background(Color(0xE6141414))
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState()),
@@ -192,13 +194,14 @@ fun ProfileDrawerContent(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = ProfileCache.plan,
-                        color = Color.Black,
+                        color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )

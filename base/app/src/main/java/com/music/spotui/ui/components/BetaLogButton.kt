@@ -88,7 +88,7 @@ fun BetaLogButton(modifier: Modifier = Modifier) {
     ) {
         val g = grow.value
         BugIcon(
-            color = androidx.compose.ui.graphics.lerp(Color(0xFFB3B3B3), Color(0xFF1DB954), g),
+            color = androidx.compose.ui.graphics.lerp(Color(0xFFB3B3B3), Color(0xFFFFFFFF), g),
             modifier = Modifier.size((16 + 12 * g).dp),
         )
     }
@@ -137,7 +137,7 @@ private fun LogsDialog(onDismiss: () -> Unit) {
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
                 val logs = text
-                if (logs == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0xFF1DB954))
+                if (logs == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0xFFFFFFFF))
                 else SelectionContainer {
                     // The newest lines matter most: the view opens scrolled to the end.
                     val scroll = rememberScrollState()
@@ -151,7 +151,7 @@ private fun LogsDialog(onDismiss: () -> Unit) {
                     Text(stringResource(R.string.beta_logs_share), color = Color.White)
                 }
                 TextButton(onClick = { text?.let { copy(context, it) } }, enabled = text != null,
-                    modifier = Modifier.background(Color(0xFF1DB954), RoundedCornerShape(20.dp))) {
+                    modifier = Modifier.background(Color(0xFFFFFFFF), RoundedCornerShape(20.dp))) {
                     Text(stringResource(R.string.beta_logs_copy), color = Color.Black)
                 }
             }

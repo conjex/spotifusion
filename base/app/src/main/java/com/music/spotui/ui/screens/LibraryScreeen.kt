@@ -260,7 +260,7 @@ fun LibraryScreen(navController: NavController) {
                         modifier = Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) Color(0xFF1ED760) else Color(0xFF2A2A2A))
+                            .background(if (isSelected) Color(0xFFFFFFFF) else Color(0xFF2A2A2A))
                             .clickable {
                                 selectedCategory = if (isSelected) "ALL" else key
                             }
@@ -597,7 +597,7 @@ fun SumUpLibraryScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_spot_pin),
                                 contentDescription = null,
-                                tint = Color(0xFF1ED760),
+                                tint = Color(0xFFFFFFFF),
                                 modifier = Modifier
                                     .padding(end = 5.dp)
                                     .size(15.dp),
@@ -610,7 +610,7 @@ fun SumUpLibraryScreen(
                                     .padding(end = 6.dp)
                                     .size(14.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF1ED760)),
+                                    .background(Color(0xFFFFFFFF)),
                             ) {
                                 Text(
                                     text = "↓",
@@ -986,7 +986,7 @@ private fun AccountSheet(
                 Column {
                     Text(account.name.ifBlank { stringResource(R.string.spotify_user) }, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (account.email.isNotBlank()) Text(account.email, color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (account.plan.isNotBlank()) Text("Spotify ${account.plan}", color = Color(0xFF1DB954), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    if (account.plan.isNotBlank()) Text("Spotify ${account.plan}", color = Color(0xFFFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
             HorizontalDivider(color = Color(0xFF2A2A2A))

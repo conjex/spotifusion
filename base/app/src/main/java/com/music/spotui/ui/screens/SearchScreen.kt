@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.spotui.ui.glass.glassPanel
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -98,7 +100,9 @@ fun SearchScreen(navController: NavController) {
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(AppBackground.toArgb()))
+            // v1.3.0: clear page, the app's ambient field shows through.
+            .background(Color.Transparent),
+        color = Color.Transparent,
     ) {
         SumUpSearchScreen(navController = navController, searchResults, searchViewModel,
             loading = results is Response.Loading, failed = results is Response.Error)
@@ -201,7 +205,7 @@ fun SumUpSearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(AppBackground.toArgb()))
+            .background(Color.Transparent)
             .statusBarsPadding()
     ) {
         if (!searchActive) {
@@ -341,7 +345,11 @@ fun SumUpSearchScreen(
                         val q = suggestions[i]
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A2A2A))
+                            modifier = Modifier
+                                // Perf: static frost (still ambient behind it), no blur pass.
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                                 .pressable(0.96f) {
                                     dismissKeyboard()
                                     searchViewModel.search(q)
@@ -1100,7 +1108,12 @@ fun SearchStickyBar(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(AppBackground.toArgb()))
+            // v1.3.0: frosted strip over the results scrolling under it.
+            .glassPanel(
+                RoundedCornerShape(0.dp),
+                tintColor = Color(0xFF101010).copy(alpha = 0.60f),
+                fallback = Color(AppBackground.toArgb()),
+            )
             .padding(
                 horizontal = if (isActive) 12.dp else 16.dp,
                 vertical = if (isActive) 8.dp else 6.dp,
@@ -1125,8 +1138,13 @@ fun SearchStickyBar(
             modifier = Modifier
                 .weight(1f)
                 .height(if (isActive) 42.dp else 48.dp)
-                .clip(if (isActive) RoundedCornerShape(50) else RoundedCornerShape(6.dp))
-                .background(if (isActive) Color(0xFF282828) else Color.White)
+                // v1.3.0: the bar is frosted glass in both states (the old solid white
+                // pill is gone; text is light in both now).
+                .glassPanel(
+                    if (isActive) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
+                    tintColor = Color.White.copy(alpha = if (isActive) 0.10f else 0.14f),
+                    fallback = if (isActive) Color(0xFF282828) else Color(0xFF2A2A2A),
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1139,7 +1157,7 @@ fun SearchStickyBar(
             if (!isActive) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_spot_search_outline),
-                    tint = Color(0xFF121212),
+                    tint = Color.White,
                     contentDescription = "",
                     modifier = Modifier.size(22.dp),
                 )
@@ -1149,13 +1167,11 @@ fun SearchStickyBar(
                 value = text,
                 onValueChange = onTextChange,
                 singleLine = true,
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(
-                    if (isActive) com.music.spotui.ui.theme.AppAccent else Color.Black
-                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(com.music.spotui.ui.theme.AppAccent),
                 textStyle = TextStyle(
                     fontFamily = com.music.spotui.ui.theme.AppSans,
                     fontSize = 15.sp,
-                    color = if (isActive) Color.White else Color(0xFF121212),
+                    color = Color.White,
                     fontWeight = if (isActive) FontWeight.Normal else FontWeight.SemiBold,
                 ),
                 modifier = Modifier
@@ -1173,7 +1189,7 @@ fun SearchStickyBar(
                                 style = TextStyle(
                                     fontFamily = com.music.spotui.ui.theme.AppSans,
                                     fontSize = 15.sp,
-                                    color = if (isActive) Color(0xFFB3B3B3) else Color(0xFF535353),
+                                    color = Color(0xFFB3B3B3),
                                     fontWeight = if (isActive) FontWeight.Normal else FontWeight.SemiBold,
                                 ),
                                 maxLines = 1,

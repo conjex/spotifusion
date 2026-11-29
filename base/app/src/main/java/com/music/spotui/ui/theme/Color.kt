@@ -4,14 +4,15 @@ import androidx.compose.ui.graphics.Color
 
 val AppBackground: Color get() = if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF121212)
 val GridBackground = Color(0xFF282828)
-/** The accent (Spotify green #1ED760, or the colour a supporter chose). */
-val AppPalette: Color get() = com.music.spotui.data.api.SupportReminder.accentColor
-val AppAccent: Color get() = com.music.spotui.data.api.SupportReminder.accentColor
+/** v1.3.0 ("fuck the green"): the app accent is white on charcoal. The supporter-accent
+ *  machinery (SupportReminder.accentColor) stays in place but is no longer read here. */
+val AppPalette: Color get() = Color.White
+val AppAccent: Color get() = Color.White
 
 /** Exact color tokens from redretep/spotify-clone config/colors.ts */
 val ScPrimary = Color(0xFF121212)
 val ScSecondary = Color(0xFF282828)
-val ScTint = Color(0xFF1ED760)
+val ScTint = Color(0xFFFFFFFF)
 val ScWhite = Color(0xFFFFFFFF)
 val ScGrey = Color(0xFF777777)
 val ScLightGrey = Color(0xFFB3B3B3)
@@ -41,4 +42,4 @@ val BrowseCategoryColors = listOf(
     Color(0xFF393FBB),
     Color(0xFF20C187),
     Color(0xFF6D5A97),
-)
+)

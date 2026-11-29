@@ -61,7 +61,8 @@ import com.music.spotui.ui.theme.AppBackground
 fun SettingsScreen(navController: NavController) {
     val energy by app.myspoti.power.EnergySettings.state.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
+    // v1.3.0: clear page, the app's ambient field shows through.
+    Column(Modifier.fillMaxSize().background(Color.Transparent).statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = Color.White)
@@ -187,7 +188,7 @@ fun SettingsScreen(navController: NavController) {
 
 @Composable
 private fun Section(title: Int) {
-    Text(stringResource(title).uppercase(), color = com.music.spotui.ui.theme.AppAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+    Text(stringResource(title).uppercase(), color = Color(0xFFB3B3B3), fontSize = 12.sp, fontWeight = FontWeight.Bold,
         letterSpacing = 1.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
 }
 
@@ -249,7 +250,7 @@ private fun CrossfadeRow() {
                     else stringResource(R.string.settings_crossfade_seconds, v),
                     color = if (selected) Color.Black else Color.White, fontSize = 14.sp,
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else Color(0xFF2A2A2A))
+                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
                         .clickable { pref.set(ctx, v) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
@@ -276,7 +277,7 @@ private fun OrientationRow() {
                     stringResource(label),
                     color = if (selected) Color.Black else Color.White, fontSize = 14.sp,
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else Color(0xFF2A2A2A))
+                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
                         .clickable { pref.set(ctx, value) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -327,7 +328,7 @@ private fun LanguageRow() {
                     }.padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                        Text(label(tag), color = if (selected) com.music.spotui.ui.theme.AppAccent else Color.White, fontSize = 16.sp)
+                        Text(label(tag), color = if (selected) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 16.sp)
                         if (tag == com.music.spotui.data.AppLanguage.SYSTEM)
                             Text(stringResource(R.string.language_auto_detail), color = Color(0xFFB3B3B3), fontSize = 12.sp)
                     }
@@ -480,7 +481,7 @@ private fun PreloadDepthRow() {
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else Color(0xFF282828))
+                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
                         .clickable { pref.setCount(ctx, count) }
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
@@ -522,7 +523,7 @@ private fun CacheCapRow() {
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else Color(0xFF282828))
+                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
                         .clickable { pref.setCapMb(ctx, mb) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
@@ -804,7 +805,7 @@ private fun AutoRestartPlayerSection() {
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (selected) com.music.spotui.ui.theme.AppAccent else Color(0xFF2A2A2A))
+                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
                             .clickable { pref.setAttempts(ctx, count) }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )

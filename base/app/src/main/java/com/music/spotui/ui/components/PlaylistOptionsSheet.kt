@@ -911,10 +911,10 @@ private fun AccessRow(icon: ImageVector, label: Int, detail: Int, selected: Bool
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
-        Icon(icon, null, tint = if (selected) AppAccent else Color.White, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(label), color = if (selected) AppAccent else Color.White, fontSize = 16.sp)
+            Text(stringResource(label), color = if (selected) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 16.sp)
             Text(stringResource(detail), color = Color(0xFFB3B3B3), fontSize = 13.sp)
         }
         if (selected) Icon(Icons.Default.Check, null, tint = AppAccent, modifier = Modifier.size(20.dp))

@@ -11,6 +11,18 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -142,20 +154,89 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Routes.Home.route) }
                     if (currentRoute in navItems.map { it.route }) selectedTab = currentRoute!!
 
+                    // v1.2.2 droplet: hold the pill ~250ms and a glass lens lifts under the
+                    // finger, follows the drag clamped to the pill, ticks across each tab
+                    // boundary, and melts away when released. A toy only - it never opens
+                    // or switches tabs; plain taps keep working exactly as before.
+                    val dropletHaptic = LocalHapticFeedback.current
+                    val dropletScope = rememberCoroutineScope()
+                    var pillWidth by remember { mutableFloatStateOf(0f) }
+                    var dropletOn by remember { mutableStateOf(false) }
+                    var dropletDrag by remember { mutableStateOf(false) }
+                    var dropletHover by remember { mutableStateOf(-1) }
+                    val dropletX = remember { androidx.compose.animation.core.Animatable(0f) }
+                    val dropletScale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (dropletOn) 1f else 0f,
+                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+                        label = "dropletScale",
+                    )
+                    val dropletSquash by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (dropletDrag) 1f else 0f,
+                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                        label = "dropletSquash",
+                    )
+
+                    Box {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onSizeChanged { pillWidth = it.width.toFloat() }
                             .then(
                                 if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
                                 else Modifier
                                     .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-                                    .glassPanel(com.music.spotui.ui.glass.Glass.BarShape)
+                                    // v1.3.0: a charcoal scrim in the glass so busy artwork
+                                    // scrolling under it no longer washes the icons out.
+                                    .glassPanel(
+                                        com.music.spotui.ui.glass.Glass.BarShape,
+                                        tintColor = Color(0xFF0E0E0E).copy(alpha = 0.55f),
+                                    )
                             )
+                            .pointerInput(com.music.spotui.data.preferences.SolidNavBar.on) {
+                                if (com.music.spotui.data.preferences.SolidNavBar.on || navItems.isEmpty()) return@pointerInput
+                                val pad = 12.dp.toPx()
+                                val half = 28.dp.toPx()
+                                fun clampX(x: Float) = x.coerceIn(pad + half, (pillWidth - pad - half).coerceAtLeast(pad + half))
+                                fun tabAt(x: Float): Int {
+                                    val inner = (pillWidth - 2 * pad).coerceAtLeast(1f)
+                                    return (((x - pad) / inner) * navItems.size).toInt().coerceIn(0, navItems.size - 1)
+                                }
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { offset ->
+                                        dropletOn = true
+                                        dropletDrag = true
+                                        dropletHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        dropletHover = tabAt(offset.x)
+                                        dropletScope.launch { dropletX.snapTo(clampX(offset.x)) }
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val x = clampX(change.position.x)
+                                        dropletScope.launch { dropletX.snapTo(x) }
+                                        val t = tabAt(x)
+                                        if (t != dropletHover) {
+                                            dropletHover = t
+                                            dropletHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        // Melts away in place; releasing never selects a tab.
+                                        dropletDrag = false
+                                        dropletOn = false
+                                        dropletHover = -1
+                                    },
+                                    onDragCancel = {
+                                        dropletDrag = false
+                                        dropletOn = false
+                                        dropletHover = -1
+                                    },
+                                )
+                            }
                             .height(NavBarHeight)
                             .padding(top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        navItems.forEach { item ->
+                        navItems.forEachIndexed { tabIndex, item ->
                             val isSelected = selectedTab == item.route
                             val iconDrawable = when (item.route) {
                                 Routes.Home.route -> if (isSelected) R.drawable.ic_spot_home_filled else R.drawable.ic_spot_home_outline
@@ -167,6 +248,7 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                                 iconRes = iconDrawable,
                                 label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
                                 selected = isSelected,
+                                hovered = dropletHover == tabIndex,
                                 onClick = {
                                     if (item.route == selectedTab) {
                                         if (currentRoute == item.route) {
@@ -187,6 +269,34 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
                         }
                     }
 
+                    // The droplet lens: real glass over whatever is behind the bar, with a
+                    // bright rim; squashes a touch while it moves so it reads as liquid.
+                    // Where glass cannot render it degrades to a translucent circle + rim.
+                    if (dropletScale > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        (dropletX.value - 28.dp.toPx()).toInt(),
+                                        ((NavBarHeight - 56.dp).toPx() / 2f - 8.dp.toPx()).toInt(),
+                                    )
+                                }
+                                .size(56.dp)
+                                .graphicsLayer {
+                                    scaleX = dropletScale * (1f + 0.14f * dropletSquash)
+                                    scaleY = dropletScale * (1f - 0.10f * dropletSquash)
+                                    alpha = dropletScale
+                                }
+                                .glassPanel(
+                                    RoundedCornerShape(50),
+                                    tintColor = Color.White.copy(alpha = 0.12f),
+                                    fallback = Color(0x99242424),
+                                )
+                                .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                        )
+                    }
+                    }
+
                 }
 
             }
@@ -203,12 +313,19 @@ private fun RowScope.NavBarTab(
     iconRes: Int,
     label: String,
     selected: Boolean,
+    hovered: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tint = if (selected) Color.White else Color(0xFFB3B3B3)
+    // The droplet hovering a tab lifts it and lays a faint glass bubble under it.
+    val hoverBubble by androidx.compose.animation.animateColorAsState(
+        targetValue = if (hovered) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+        animationSpec = androidx.compose.animation.core.tween(150),
+        label = "tabHover",
+    )
     // Fluid tab feedback: the active icon grows into place on a soft spring.
     val tabScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (selected) 1f else 0.88f,
+        targetValue = if (selected) 1f else if (hovered) 1.12f else 0.88f,
         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
         label = "tabSelect",
     )
@@ -227,6 +344,9 @@ private fun RowScope.NavBarTab(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .background(hoverBubble, RoundedCornerShape(50))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Icon(
                 painter = painterResource(id = iconRes),

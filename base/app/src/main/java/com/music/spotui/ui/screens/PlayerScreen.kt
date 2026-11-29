@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.clickable
 import com.music.spotui.ui.components.pressScale
 import com.music.spotui.ui.glass.glassPanel
@@ -382,9 +383,11 @@ fun PlayerScreen(navController: NavController) {
         // and the scrim on top keeps every label readable. Skipped when a Canvas clip
         // is already the living backdrop, so the video is never covered.
         if (canvasUrl == null && !videoOn) {
+            // v1.3.0: frosted, not sharp - a real GPU blur (RenderEffect on API 31+,
+            // which the A24 has; below that it stays the sharp image, which still works).
             GlideImage(
                 transition = CrossFade,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().blur(30.dp),
                 model = songCoverUri,
                 contentScale = ContentScale.Crop,
                 contentDescription = null,
@@ -509,7 +512,7 @@ fun PlayerScreen(navController: NavController) {
                         transition = CrossFade,
                         modifier = (if (immersiveProgress > 0.98f) Modifier.fillMaxSize()
                             // Smoothly interpolates from inset rounded cover to full-bleed immersive view.
-                            else Modifier.padding(horizontal = artHorizPad).fillMaxSize().clip(RoundedCornerShape(artCorner)))
+                            else Modifier.padding(horizontal = artHorizPad).fillMaxSize().clip(RoundedCornerShape(artCorner)).border(1.5.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(artCorner)))
                             .graphicsLayer {
                                 alpha = coverAlpha
                                 val grow = 1f + (1f - coverAlpha) * 0.08f
@@ -589,7 +592,11 @@ fun PlayerScreen(navController: NavController) {
                 var isDragging by remember { mutableStateOf(false) }
                 var dragValue by remember { mutableStateOf(0f) }
                 val duration = mv.duration()
-                SpotifySeekBar(
+                // v1.3.0: liquid visualizer bars that double as the seek bar.
+                LiquidSeekBar(
+                    playing = songPlayingState,
+                    accent = androidx.compose.ui.graphics.lerp(dominentColor, Color.White, 0.55f),
+                    seed = SongPlayer.currentTrackId.hashCode(),
                     fraction = {
                         frame.value // redraw each frame
                         if (isDragging) dragValue else {
@@ -1177,6 +1184,113 @@ fun SpotifySeekBar(
     }
 }
 
+/**
+ * v1.3.0: liquid visualizer seek bar. PROCEDURAL, not audio-reactive - Spotify's stream is
+ * protected, so nothing in the app can read the real waveform. The bars are smooth sums of
+ * sines driven by the playback clock, phase-seeded per track so each song moves its own way,
+ * eased to rest when paused. It doubles as the seek bar: tap and horizontal drag scrub with
+ * the same semantics as the old line, and bars at/behind the position take the song's accent.
+ */
+@Composable
+fun LiquidSeekBar(
+    fraction: () -> Float,
+    playing: Boolean,
+    accent: Color,
+    seed: Int,
+    onDrag: (Float) -> Unit,
+    onRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var widthPx by remember { mutableStateOf(1f) }
+    val seekDescription = stringResource(R.string.playback_seek_description)
+    val semanticProgress = remember(fraction) {
+        derivedStateOf {
+            val value = fraction()
+            if (value.isFinite()) (value.coerceIn(0f, 1f) * 100f).roundToInt() / 100f else 0f
+        }
+    }
+    // Playback clock: advances only while playing, so pause freezes the motion in place.
+    var clockMs by remember { mutableStateOf(0f) }
+    LaunchedEffect(playing) {
+        if (playing) {
+            var last = 0L
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { now ->
+                    if (last != 0L) clockMs += (now - last) / 1_000_000f
+                    last = now
+                }
+            }
+        }
+    }
+    // Bars settle low when paused instead of snapping flat.
+    val energy by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (playing) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(550),
+        label = "vizEnergy",
+    )
+    androidx.compose.foundation.Canvas(
+        modifier = modifier
+            .height(30.dp)
+            .semantics {
+                contentDescription = seekDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(semanticProgress.value, 0f..1f)
+                setProgress { requested ->
+                    if (!requested.isFinite()) return@setProgress false
+                    onDrag(requested.coerceIn(0f, 1f))
+                    onRelease()
+                    true
+                }
+            }
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { o -> onDrag((o.x / widthPx).coerceIn(0f, 1f)); onRelease() }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> onDrag((o.x / widthPx).coerceIn(0f, 1f)) },
+                    onDragEnd = { onRelease() },
+                    onDragCancel = { onRelease() },
+                ) { change, _ ->
+                    change.consume()
+                    onDrag((change.position.x / widthPx).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        clockMs // subscribe the draw to the playback clock
+        energy
+        val f = fraction().coerceIn(0f, 1f)
+        val barW = 3.dp.toPx()
+        val gap = 3.dp.toPx()
+        val count = ((size.width + gap) / (barW + gap)).toInt().coerceAtLeast(8)
+        val maxH = size.height
+        val minH = 2.5.dp.toPx()
+        val t = clockMs
+        var i = 0
+        while (i < count) {
+            val x = i * (barW + gap) + barW / 2
+            // Per-bar phases from the track seed: every song moves differently, deterministically.
+            val p1 = ((seed * 31 + i * 137) % 628) / 100f
+            val p2 = ((seed * 17 + i * 89) % 628) / 100f
+            val wave = 0.52f + 0.34f * kotlin.math.sin(t / 360f + p1) + 0.18f * kotlin.math.sin(t / 163f + p2)
+            val h = minH + (maxH - minH) * (0.10f + 0.90f * energy * wave.coerceIn(0f, 1f))
+            val played = x <= size.width * f
+            drawRoundRect(
+                color = if (played) accent else Color.White.copy(alpha = 0.28f),
+                topLeft = androidx.compose.ui.geometry.Offset(x - barW / 2, (maxH - h) / 2),
+                size = androidx.compose.ui.geometry.Size(barW, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2, barW / 2),
+            )
+            i++
+        }
+        // Position bead riding the progress point.
+        drawCircle(
+            Color.White,
+            radius = 3.5.dp.toPx(),
+            center = androidx.compose.ui.geometry.Offset((size.width * f).coerceIn(6f, size.width - 6f), size.height / 2),
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomSlider(
@@ -1222,7 +1336,13 @@ fun PlayerFull(
     ) {
         Icon(
             modifier = Modifier
-                .size(24.dp)
+                // v1.3.0: static frost circles behind the transport glyphs - no extra blur
+                // pass, they already sit inside the blurred control sheet.
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .padding(9.dp)
                 .drawWithContent {
                     drawContent()
                     if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
@@ -1260,10 +1380,10 @@ fun PlayerFull(
                 }
             ,
             tint = if (shuffle || smartOn){
-                com.music.spotui.ui.theme.AppAccent
+                Color.White
             }
             else{
-                Color.White
+                Color.White.copy(alpha = 0.55f)
             },
             // Smart shuffle has its own glyph (shuffle + sparkle), so it reads differently from plain shuffle.
             painter = painterResource(id = if (smartOn) R.drawable.ic_shuffle_smart_active else R.drawable.ic_player_shuffle),
@@ -1272,7 +1392,11 @@ fun PlayerFull(
         Icon(
             modifier = Modifier
                 .offset(x = 6.dp)
-                .size(28.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .padding(11.dp)
                 .pressable {
                     // The queue itself is already in shuffled order when shuffle
                     // is on (reordered once at toggle) — never re-shuffle per tap.
@@ -1312,13 +1436,15 @@ fun PlayerFull(
                     }
                 }
                 .clip(CircleShape)
-                .background(Color.White)
+                // v1.3.0: glass puck instead of the solid white disc.
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.5.dp, Color.White.copy(alpha = 0.40f), CircleShape)
             ,
             contentAlignment = Alignment.Center
         ) {
             com.music.spotui.ui.components.PlayPauseIcon(
                 modifier = Modifier.size(25.dp),
-                tint = Color.Black,
+                tint = Color.White,
                 playing = songPlayingState,
                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
         }
@@ -1326,7 +1452,11 @@ fun PlayerFull(
         Icon(
             modifier = Modifier
                 .offset(x = (-6).dp)
-                .size(28.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .padding(11.dp)
                 .pressable {
                     playerViewModel.playNextSongs(queueSongs, context)
                 }
@@ -1336,7 +1466,11 @@ fun PlayerFull(
             contentDescription = stringResource(R.string.np_content_desc_next))
         Icon(
             modifier = Modifier
-                .size(24.dp)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .padding(9.dp)
                 .drawWithContent {
                     drawContent()
                     if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
@@ -1353,10 +1487,10 @@ fun PlayerFull(
                 }
             ,
             tint = if (repeat){
-                com.music.spotui.ui.theme.AppAccent
+                Color.White
             }
             else{
-                Color.White
+                Color.White.copy(alpha = 0.55f)
             },
             painter = painterResource(id = if (SongPlayer.repeatMode.value == 2) R.drawable.ic_repeat_one else R.drawable.ic_repeat_spotui),
             contentDescription = when (SongPlayer.repeatMode.value) { 1 -> stringResource(R.string.repeat_on); 2 -> stringResource(R.string.repeat_one); else -> stringResource(R.string.repeat_off) })

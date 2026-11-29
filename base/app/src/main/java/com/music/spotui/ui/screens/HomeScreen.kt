@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +84,7 @@ import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.navigation.playlistRoute
 import com.music.spotui.ui.theme.AppBackground
+import com.music.spotui.ui.glass.glassPanel
 import com.music.spotui.ui.theme.AppPalette
 import com.music.spotui.ui.theme.GridBackground
 import com.music.spotui.ui.viewmodel.HomeViewModel
@@ -99,7 +101,9 @@ fun HomeScreen(navController: NavController){
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(AppBackground.toArgb()))
+            // v1.3.0: the page is clear, the app's ambient field shows through.
+            .background(Color.Transparent),
+        color = Color.Transparent,
     ) {
         val feed = (home as? Response.Success)?.data
 
@@ -123,7 +127,7 @@ fun HomeScreen(navController: NavController){
                                 textAlign = TextAlign.Center,
                             )
                             if (home is Response.Error) androidx.compose.material3.TextButton(onClick = { homeViewModel.retry() }) {
-                                Text(stringResource(R.string.home_retry), color = Color(0xFF1DB954))
+                                Text(stringResource(R.string.home_retry), color = Color(0xFFFFFFFF))
                             }
                         }
                     }
@@ -198,14 +202,19 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
         contentPadding = PaddingValues(bottom = com.music.spotui.ui.components.bottomBarsSpace()),
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(AppBackground.toArgb()))
+            .background(Color.Transparent)
     ) {
-        // 1:1 spotify-clone Header/Header.tsx sticky top header with #121212 background and shadow
+        // 1:1 spotify-clone Header/Header.tsx sticky top header, now a frosted glass strip
+        // over the scrolling feed (v1.3.0); opaque again where glass cannot render.
         stickyHeader {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(AppBackground.toArgb()))
+                    .glassPanel(
+                        androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+                        tintColor = Color(0xFF101010).copy(alpha = 0.60f),
+                        fallback = Color(AppBackground.toArgb()),
+                    )
                     .statusBarsPadding()
             ) {
                 HomeHeaderRow(navController, facet, onFacet)
@@ -239,7 +248,6 @@ private fun HomeHeaderRow(navController: NavController, facet: String, onFacet: 
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(AppBackground.toArgb()))
             .padding(start = 16.dp, top = 12.dp, bottom = 10.dp),
     ) {
         val avatarUrl = com.music.spotui.data.api.ProfileCache.imageUrl
@@ -292,8 +300,18 @@ private fun HomePill(label: String, selected: Boolean = false, onClick: () -> Un
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(100.dp))
-            .background(if (selected) Color(0xFF1ED760) else Color(0xFF333333))
+            // Selected keeps the accent fill; the rest are frosted glass capsules (v1.3.0).
+            .then(
+                if (selected) Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(Color(0xFFFFFFFF))
+                else Modifier
+                    // Perf: static frost - the ambient field behind it never moves,
+                    // so live blur would look identical and cost a blur pass.
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(100.dp))
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
     ) {
@@ -331,8 +349,13 @@ private fun HomeShortcutGrid(navController: NavController, items: List<HomeItem>
                             .pressable(0.96f, onPressHint = { prefetchHomeItem(item) }) { onHomeItemClick(navController, item) }
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF2A2A2A)),
+                            // v1.3.0: frosted glass tiles, rounded, over the ambient field.
+                            .clip(RoundedCornerShape(12.dp))
+                            // Perf: static frost - only the still ambient field sits
+                            // behind a tile, so live blur would look identical.
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
                     ) {
                         GlideImage(
                             transition = CrossFade,

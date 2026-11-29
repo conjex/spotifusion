@@ -108,7 +108,7 @@ fun SetupScreen(onDone: () -> Unit, onSpotiflac: () -> Unit = {}) {
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = { Setup.done(context); onDone() },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954), contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFFFFF), contentColor = Color.Black),
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) { Text(stringResource(R.string.setup_continue), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
     }
@@ -130,7 +130,7 @@ private fun QualityStep(onNext: () -> Unit) {
         com.music.spotui.ui.components.DownloadQualityPicker()
         Button(
             onClick = onNext,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954), contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFFFFF), contentColor = Color.Black),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(50.dp),
         ) { Text(stringResource(R.string.setup_continue), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
     }
@@ -146,7 +146,7 @@ private fun SetupRow(title: String, detail: String, on: Boolean, onEnable: () ->
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(detail, color = Color(0xFFB3B3B3), fontSize = 13.sp)
         }
-        if (on) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF1DB954), modifier = Modifier.padding(start = 12.dp).size(28.dp))
-        else TextButton(onClick = onEnable) { Text(stringResource(R.string.setup_enable), color = Color(0xFF1DB954), fontWeight = FontWeight.Bold) }
+        if (on) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFFFFFFFF), modifier = Modifier.padding(start = 12.dp).size(28.dp))
+        else TextButton(onClick = onEnable) { Text(stringResource(R.string.setup_enable), color = Color(0xFFFFFFFF), fontWeight = FontWeight.Bold) }
     }
 }

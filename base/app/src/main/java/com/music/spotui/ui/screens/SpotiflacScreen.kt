@@ -209,7 +209,7 @@ private fun SpotiflacStatusScreen(onClose: () -> Unit) {
         ) { Text(stringResource(R.string.spotiflac_forget)) }
         Button(
             onClick = onClose,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954), contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFFFFF), contentColor = Color.Black),
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) { Text(stringResource(R.string.setup_continue), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
     }

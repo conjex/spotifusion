@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Delete
 import kotlinx.coroutines.Job
@@ -216,10 +217,10 @@ private fun DeviceRow(icon: ImageVector, name: String, detail: String?, current:
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (current) Green else Color.White, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = if (current) Color.White else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(16.dp))
         Column {
-            Text(name, color = if (current) Green else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(name, color = if (current) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (detail != null) Text(detail, color = Color(0xFFB3B3B3), fontSize = 13.sp)
         }
     }
@@ -428,7 +429,9 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetColor,
+        // v1.3.0: frosted charcoal sheet - a bottom sheet is its own window with nothing
+        // capturable behind it, so this is a translucent static frost, not live blur.
+        containerColor = Color(0xEC161616),
     ) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -455,13 +458,14 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
                                     .clickable { if (playing) SongPlayer.pause() else SongPlayer.play() },
                             ) {
                                 Icon(
                                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (playing) stringResource(R.string.content_description_pause_button) else stringResource(R.string.content_description_play_button),
-                                    tint = Color.Black, modifier = Modifier.size(22.dp),
+                                    tint = Color.White, modifier = Modifier.size(22.dp),
                                 )
                             }
                         }, onClick = {})
@@ -494,7 +498,8 @@ private fun PillButton(label: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF3E3E3E))
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
     ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
@@ -842,7 +847,7 @@ private fun SwipeToRemove(item: SongPlayer.QueueItem) {
         state = dismiss,
         backgroundContent = { Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color(0xFF7A1F1F))) },
     ) {
-        Box(Modifier.background(SheetColor)) {
+        Box(Modifier.background(Color(0xFF1C1C1C))) {
             QueueSheetRow(item.song, current = false, trailing = {}, onClick = { SongPlayer.skipTo(item) })
         }
     }
@@ -862,8 +867,13 @@ private fun QueueSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(QueueRowHeight)
+            // v1.3.0: a light frost inside the same 64dp row - the height must not change,
+            // the drag-reorder math measures in whole rows.
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = if (current) 0.12f else 0.05f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 8.dp),
     ) {
         leading()
         GlideImage(
@@ -897,13 +907,14 @@ private fun QueueAction(icon: ImageVector, label: String, active: Boolean, modif
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF3E3E3E))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) Green else Color.White, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = if (active) Color.White else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = if (active) Green else Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, color = if (active) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

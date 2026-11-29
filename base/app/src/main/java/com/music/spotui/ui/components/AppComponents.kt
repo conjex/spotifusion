@@ -201,7 +201,9 @@ fun MiniPlayer(navController: NavHostController) {
             // where glass cannot render it falls back to that same solid cover tint.
             .glassPanel(
                 cornerShape = RoundedCornerShape(16.dp),
-                tintColor = animatedTint.copy(alpha = 0.34f),
+                // v1.3.0: deeper cover tint + charcoal mix, so the page bleeding under the
+                // mini player no longer muddies the title (still the cover's own colour).
+                tintColor = androidx.compose.ui.graphics.lerp(animatedTint, Color(0xFF121212), 0.35f).copy(alpha = 0.62f),
                 fallback = animatedTint,
             )
     ) {
@@ -284,7 +286,7 @@ fun MiniPlayer(navController: NavHostController) {
             val hasActiveOutput = SongPlayer.activeDevice.value != null || routeLabel != null
             Icon(
                 painter = painterResource(id = R.drawable.ic_spot_connect),
-                tint = if (hasActiveOutput) com.music.spotui.ui.theme.AppAccent else Color.White,
+                tint = if (hasActiveOutput) Color.White else Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.pressable(0.96f) { showDevices = true }
                     .size(24.dp),
                 contentDescription = stringResource(R.string.mr_user_route_category_name),
