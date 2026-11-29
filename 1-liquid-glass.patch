@@ -1,0 +1,433 @@
+diff --git a/base/app/build.gradle.kts b/base/app/build.gradle.kts
+index c4d3156..8ed5d2f 100644
+--- a/base/app/build.gradle.kts
++++ b/base/app/build.gradle.kts
+@@ -119,6 +119,8 @@ dependencies {
+     implementation(libs.material)
+     implementation(libs.compose.material3)
+     implementation(libs.compose.foundation)
++    implementation(libs.haze.core)
++    implementation(libs.haze.glass)
+     implementation(libs.activity.compose)
+     implementation(libs.lifecycle.runtime.compose)
+     debugImplementation(libs.compose.ui.tooling)
+diff --git a/base/app/src/main/java/com/music/spotui/App.kt b/base/app/src/main/java/com/music/spotui/App.kt
+index 7199dba..d4f8b55 100644
+--- a/base/app/src/main/java/com/music/spotui/App.kt
++++ b/base/app/src/main/java/com/music/spotui/App.kt
+@@ -33,6 +33,8 @@ import androidx.navigation.compose.rememberNavController
+ import com.music.spotui.ui.navigation.MainBottomNavigation
+ import com.music.spotui.ui.navigation.MyNavHost
+ import com.music.spotui.ui.navigation.Routes
++import dev.chrisbanes.haze.hazeSource
++import dev.chrisbanes.haze.rememberHazeState
+ 
+ 
+ @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
+@@ -69,6 +71,10 @@ fun App() {
+         }
+     }
+ 
++    // The Liquid Glass capture source: the pages, for the bar and the mini player to blur.
++    // Visual layer only — a failed or unsupported render falls back to an opaque panel.
++    val glassState = rememberHazeState()
++    androidx.compose.runtime.CompositionLocalProvider(com.music.spotui.ui.glass.LocalGlassState provides glassState) {
+     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+         val drawerWidthPx = constraints.maxWidth * 0.90f
+         androidx.compose.foundation.layout.Box(
+@@ -90,7 +96,9 @@ fun App() {
+                     MainBottomNavigation(navController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
+                 }
+             ) {
+-                MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
++                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hazeSource(glassState)) {
++                    MyNavHost(navHostController = navController, bottomBarState = bottomBarState, bottomBarPlayerState)
++                }
+             }
+             if (drawerFraction > 0f) {
+                 androidx.compose.foundation.layout.Box(
+@@ -121,6 +129,7 @@ fun App() {
+         // Over the pages and the bottom bar: pulling it down shows them, already in place.
+         com.music.spotui.ui.navigation.PlayerOverlay(navController)
+     }
++    }
+ }
+ 
+ 
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+index 169ccbf..96fd420 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AppComponents.kt
+@@ -64,6 +64,7 @@ import com.music.spotui.data.preferences.isSongLiked
+ import com.music.spotui.data.preferences.removeLikedSongId
+ import com.music.spotui.di.Palette
+ import com.music.spotui.di.SongPlayer
++import com.music.spotui.ui.glass.glassPanel
+ import com.music.spotui.ui.navigation.Routes
+ import com.music.spotui.ui.theme.AppBackground
+ import com.music.spotui.ui.theme.GridBackground
+@@ -196,8 +197,13 @@ fun MiniPlayer(navController: NavHostController) {
+     Column(
+         modifier = Modifier.pressable(0.96f) { com.music.spotui.ui.navigation.PlayerSheet.show() }
+             .padding(horizontal = 8.dp)
+-            .clip(RoundedCornerShape(8.dp))
+-            .background(animatedTint)
++            // Liquid Glass over the pages, still tinted by the cover like the old card;
++            // where glass cannot render it falls back to that same solid cover tint.
++            .glassPanel(
++                shape = RoundedCornerShape(16.dp),
++                tint = animatedTint.copy(alpha = 0.34f),
++                fallback = animatedTint,
++            )
+     ) {
+         Row(
+             verticalAlignment = Alignment.CenterVertically,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt b/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt
+new file mode 100644
+index 0000000..95830fc
+--- /dev/null
++++ b/base/app/src/main/java/com/music/spotui/ui/glass/Glass.kt
+@@ -0,0 +1,77 @@
++package com.music.spotui.ui.glass
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.ProvidableCompositionLocal
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.dp
++import dev.chrisbanes.haze.HazeInput
++import dev.chrisbanes.haze.HazeState
++import dev.chrisbanes.haze.glass.GlassStyle
++import dev.chrisbanes.haze.glass.hazeGlass
++
++/**
++ * Liquid Glass for sigma spotify, translated from taurus's redesign (SGGlass/SGRKit):
++ * real blur behind translucent panels, a bright specular edge, a hairline outline and
++ * layered depth. Visual layer only — nothing here touches playback, sign-in, search,
++ * downloads or the API. Where glass cannot render (no capture source in scope, an old
++ * Android, reduced transparency), the same modifier draws a plain opaque panel instead.
++ */
++object Glass {
++    // Taurus SGRTokens, in dp.
++    val CardRadius = 16.dp
++    val CoverRadius = 8.dp
++    val BarRadius = 28.dp
++    val CircleSize = 44.dp
++    val ActionHeight = 48.dp
++    val SideMargin = 16.dp
++
++    // Taurus palette: white fill at 16%, hairline at 12%, prominent film +14%.
++    val Fill = Color.White.copy(alpha = 0.16f)
++    val Hairline = Color.White.copy(alpha = 0.12f)
++    /** The plain opaque panel a glass surface degrades to. */
++    val Panel = Color(0xFF242424)
++
++    val CardShape = RoundedCornerShape(CardRadius)
++    val BarShape = RoundedCornerShape(BarRadius)
++    val CapsuleShape = RoundedCornerShape(50)
++}
++
++/**
++ * The capture source the app's glass reads. Provided by App() (the pages) and overridden by
++ * the full player (its own backdrop). Null outside those: glass falls back to an opaque panel.
++ */
++val LocalGlassState: ProvidableCompositionLocal<HazeState?> = compositionLocalOf { null }
++
++/**
++ * One liquid-glass surface: blurred, tinted, specular-edged when a [LocalGlassState] source is
++ * in scope; an opaque [fallback] panel with a hairline border when it is not.
++ */
++@Composable
++fun Modifier.glassPanel(
++    cornerShape: RoundedCornerShape = Glass.CardShape,
++    tintColor: Color = Glass.Fill,
++    fallback: Color = Glass.Panel,
++): Modifier {
++    val state = LocalGlassState.current
++    val style = remember(cornerShape, tintColor, fallback) {
++        GlassStyle.regular.then {
++            shape(cornerShape)
++            tint(tintColor)
++            fallbackColor(fallback)
++        }
++    }
++    return if (state != null) {
++        hazeGlass(HazeInput.Sources(state), style = style)
++    } else {
++        clip(cornerShape)
++            .background(fallback)
++            .border(1.dp, Glass.Hairline, cornerShape)
++    }
++}
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+index 95f812a..99a1338 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/MainBottomNavigation.kt
+@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
+ import androidx.navigation.NavHostController
+ import androidx.navigation.compose.currentBackStackEntryAsState
+ import com.music.spotui.ui.components.MiniPlayer
++import com.music.spotui.ui.glass.glassPanel
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.emptyFlow
+ 
+@@ -115,13 +117,10 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                 modifier = Modifier
+                     .fillMaxWidth()
+                     .then(
++                        // Solid bar setting respected as-is; otherwise the glass bar below
++                        // carries the separation, so the old black fade is gone.
+                         if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier.background(Color(0xFF121212))
+-                        else Modifier.background(Brush.verticalGradient(
+-                            0f to Color.Transparent,
+-                            0.36f to Color(0x99000000),
+-                            0.72f to Color(0xEB000000),
+-                            1f to Color(0xFF000000),
+-                        ))
++                        else Modifier
+                     )
+             ) {
+ 
+@@ -146,6 +145,12 @@ fun MainBottomNavigation(navController: NavHostController, bottomBarState: Mutab
+                     Row(
+                         modifier = Modifier
+                             .fillMaxWidth()
++                            .then(
++                                if (com.music.spotui.data.preferences.SolidNavBar.on) Modifier
++                                else Modifier
++                                    .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
++                                    .glassPanel(com.music.spotui.ui.glass.Glass.BarShape)
++                            )
+                             .height(NavBarHeight)
+                             .padding(top = 6.dp, bottom = 4.dp),
+                         verticalAlignment = Alignment.CenterVertically,
+@@ -201,6 +206,12 @@ private fun RowScope.NavBarTab(
+     onClick: () -> Unit,
+ ) {
+     val tint = if (selected) Color.White else Color(0xFFB3B3B3)
++    // Fluid tab feedback: the active icon grows into place on a soft spring.
++    val tabScale by androidx.compose.animation.core.animateFloatAsState(
++        targetValue = if (selected) 1f else 0.88f,
++        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
++        label = "tabSelect",
++    )
+     Box(
+         modifier = Modifier
+             .weight(1f)
+@@ -221,7 +232,9 @@ private fun RowScope.NavBarTab(
+                 painter = painterResource(id = iconRes),
+                 contentDescription = null,
+                 tint = tint,
+-                modifier = Modifier.size(NavIconSize),
++                modifier = Modifier
++                    .size(NavIconSize)
++                    .graphicsLayer { scaleX = tabScale; scaleY = tabScale },
+             )
+             Spacer(modifier = Modifier.height(4.dp))
+             Text(
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+index a98514a..8d5e198 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+@@ -35,7 +35,9 @@ fun PlayerOverlay(navController: NavController) {
+     }
+     AnimatedVisibility(
+         visible = PlayerSheet.open.value,
+-        enter = slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it },
++        // Liquid motion (taurus "respond"): the player rises on a spring with a little
++        // bounce instead of a fixed curve; the exit stays quick and linear-ish.
++        enter = slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it },
+         exit = slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it },
+     ) {
+         BackHandler { PlayerSheet.close() }
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+index ba9f1e1..fcc9cd3 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+@@ -26,6 +26,9 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.basicMarquee
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
++import com.music.spotui.ui.components.pressScale
++import com.music.spotui.ui.glass.glassPanel
++import dev.chrisbanes.haze.hazeSource
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+@@ -321,10 +324,12 @@ fun PlayerScreen(navController: NavController) {
+     // Pulled down from the top, the player closes, like the back button (issue #4).
+     val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.close() }
+     pullToClose.enabled = !showLyrics && !mv.fullscreen.value
++    val playerGlass = dev.chrisbanes.haze.rememberHazeState()
+     Box(
+         modifier = Modifier
+             .graphicsLayer { translationY = pullToClose.offset }
+             .fillMaxSize()
++            .hazeSource(playerGlass)
+             .background(
+                 // The tint follows the cover in BOTH modes: AMOLED used to be pure black, and the
+                 // colour was asked for anyway (that replaces the halo idea). The screen keeps its
+@@ -371,6 +376,9 @@ fun PlayerScreen(navController: NavController) {
+                     )
+             )
+         }
++        // The player's own glass layer: its panels blur this backdrop (gradient and Canvas),
++        // never the page left behind it.
++        androidx.compose.runtime.CompositionLocalProvider(com.music.spotui.ui.glass.LocalGlassState provides playerGlass) {
+         androidx.compose.foundation.lazy.LazyColumn(
+             modifier = Modifier
+                 .fillMaxSize()
+@@ -611,6 +619,7 @@ fun PlayerScreen(navController: NavController) {
+             }
+         }
+         }
++        }
+         // Immersive: one compact strip at the bottom of the full-bleed artwork, the official
+         // app's collapsed layout. Smoothly fades and slides in/out.
+         AnimatedVisibility(
+@@ -818,17 +827,25 @@ fun PlayerTopBar(
+             .fillMaxWidth()
+             .padding(horizontal = 20.dp, vertical = 12.dp)
+     ) {
+-        Icon(modifier = Modifier
+-            .size(26.dp)
+-            .clickable(
+-                interactionSource = remember { MutableInteractionSource() },
+-                indication = null
+-            ) {
+-                       com.music.spotui.ui.navigation.PlayerSheet.close()
+-            },
+-            painter = painterResource(id = R.drawable.ic_down),
+-            tint = Color.White,
+-            contentDescription = stringResource(R.string.a11y_close_player))
++        val closeSource = remember { MutableInteractionSource() }
++        Box(
++            contentAlignment = Alignment.Center,
++            modifier = Modifier
++                .size(40.dp)
++                .glassPanel(RoundedCornerShape(50))
++                .pressScale(closeSource, 0.9f)
++                .clickable(
++                    interactionSource = closeSource,
++                    indication = null
++                ) {
++                    com.music.spotui.ui.navigation.PlayerSheet.close()
++                },
++        ) {
++            Icon(modifier = Modifier.size(26.dp),
++                painter = painterResource(id = R.drawable.ic_down),
++                tint = Color.White,
++                contentDescription = stringResource(R.string.a11y_close_player))
++        }
+ 
+         Column(
+             horizontalAlignment = Alignment.CenterHorizontally,
+@@ -857,16 +874,24 @@ fun PlayerTopBar(
+                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+             )
+         }
+-        Icon(
+-            imageVector = Icons.Default.MoreVert,
+-            tint = Color.White,
++        val menuSource = remember { MutableInteractionSource() }
++        Box(
++            contentAlignment = Alignment.Center,
+             modifier = Modifier
+-                .size(24.dp)
++                .size(40.dp)
++                .glassPanel(RoundedCornerShape(50))
++                .pressScale(menuSource, 0.9f)
+                 .clickable(
+-                    interactionSource = remember { MutableInteractionSource() },
++                    interactionSource = menuSource,
+                     indication = null
+                 ) { onMenuClick() },
+-            contentDescription = stringResource(R.string.content_description_context_menu))
++        ) {
++            Icon(
++                imageVector = Icons.Default.MoreVert,
++                tint = Color.White,
++                modifier = Modifier.size(24.dp),
++                contentDescription = stringResource(R.string.content_description_context_menu))
++        }
+     }
+ }
+ 
+@@ -1306,7 +1331,9 @@ fun PlayerConnectRow(
+         horizontalArrangement = Arrangement.SpaceBetween,
+         modifier = Modifier
+             .fillMaxWidth()
+-            .padding(start = 24.dp, end = 27.dp, top = 6.dp, bottom = 4.dp),
++            .padding(horizontal = 20.dp, vertical = 6.dp)
++            .glassPanel(RoundedCornerShape(50))
++            .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
+     ) {
+         // Spotify Connect: current device, opens the device picker.
+         Row(
+@@ -1624,8 +1651,7 @@ private fun NowPlayingArtistAndCreditsSection(
+         Column(
+             modifier = Modifier
+                 .fillMaxWidth()
+-                .clip(RoundedCornerShape(16.dp))
+-                .background(Color(0xFF1F1F1F))
++                .glassPanel(RoundedCornerShape(16.dp))
+                 .clickable { openArtistPage() }
+         ) {
+             val heroImg = artistData?.headerImage?.ifBlank { artistData.avatarImage }.orEmpty()
+@@ -1764,8 +1790,7 @@ private fun NowPlayingArtistAndCreditsSection(
+             Column(
+                 modifier = Modifier
+                     .fillMaxWidth()
+-                    .clip(RoundedCornerShape(16.dp))
+-                    .background(Color(0xFF1F1F1F))
++                    .glassPanel(RoundedCornerShape(16.dp))
+                     .padding(vertical = 16.dp),
+             ) {
+                 Row(
+@@ -1912,8 +1937,7 @@ private fun NowPlayingArtistAndCreditsSection(
+         Column(
+             modifier = Modifier
+                 .fillMaxWidth()
+-                .clip(RoundedCornerShape(16.dp))
+-                .background(Color(0xFF1F1F1F))
++                .glassPanel(RoundedCornerShape(16.dp))
+                 .padding(16.dp),
+         ) {
+             Row(
+diff --git a/base/gradle/libs.versions.toml b/base/gradle/libs.versions.toml
+index 6712eb6..64dda23 100644
+--- a/base/gradle/libs.versions.toml
++++ b/base/gradle/libs.versions.toml
+@@ -19,6 +19,7 @@ okhttp = "5.4.0"
+ serialization = "1.11.0"
+ desugaring = "2.1.5"
+ glance = "1.2.0"
++haze = "2.1.0"
+ coroutines = "1.11.0"
+ junit = "5.13.4"
+ 
+@@ -43,6 +44,10 @@ compose-foundation = { group = "androidx.compose.foundation", name = "foundation
+ activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+ lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleRuntime" }
+ 
++# Haze (Liquid Glass: backdrop blur + glass material)
++haze-core = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
++haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
++
+ # Glance (App Widgets)
+ glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+ glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
