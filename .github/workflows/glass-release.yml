@@ -1,6 +1,6 @@
 name: glass-release
 
-# One-shot: applies 2-liquid-glass-v2.patch (committed alongside), runs the tests,
+# One-shot: applies 2-liquid-glass-v3.patch (committed alongside), runs the tests,
 # builds the APK, commits the change to main and publishes the APK as a release.
 on:
   workflow_dispatch:
@@ -19,8 +19,8 @@ jobs:
       - name: Apply the Liquid Glass patch
         run: |
           set -euo pipefail
-          git apply --check 2-liquid-glass-v2.patch
-          git apply 2-liquid-glass-v2.patch
+          git apply --check 2-liquid-glass-v3.patch
+          git apply 2-liquid-glass-v3.patch
           git status --short
 
       - uses: actions/setup-java@v6
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           ./gradlew assembleDebug
           f=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.2.0-glass.apk
+          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.2.1-glass.apk
           ls -l app/build/outputs/apk/debug/
 
       - name: Commit the glass build
@@ -53,22 +53,22 @@ jobs:
           git config user.name 'sigma-glass-bot'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
-          git commit -m 'ui: liquid glass skin (bar, mini player, player panels) with fluid motion'
+          git commit -m 'player: artwork-bleed backdrop, frosted control sheet, glass lyrics card'
           git push origin HEAD:main
 
       - uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.2.0-glass.1
-          name: sigma spotify 1.2.0 - Liquid Glass
+          tag_name: v1.2.1-glass.1
+          name: sigma spotify 1.2.1 - Liquid Glass player
           body: |
-            The app skin rebuilt as real Liquid Glass (the taurus look from iOS), native on Android.
+            The full player gets the real Liquid Glass treatment this time.
 
-            - Floating glass tab bar: real blur of the page behind it, specular edge, hairline outline.
-            - Glass mini player: frosted capsule, still tinted by the album cover, blurring what scrolls under it.
-            - Full player: glass circles for the close and menu buttons, a glass capsule for the Connect row, and the About the artist, Popular tracks and Credits cards are frosted panels over the animated artwork backdrop.
-            - Fluid motion: the player rises on a spring, tabs bounce into place, buttons squish under your finger, cover colors crossfade.
-            - Safe by design: glass is a skin only. Playback, sign-in, search, downloads and the API are untouched, and where glass cannot render (older Android) a plain dark panel shows instead.
-            - The "solid nav bar" setting still wins: turn it on for the old solid bar.
+            - The artwork itself bleeds across the whole player screen behind a soft dark scrim, so the glass has something alive to refract.
+            - All the controls (title, seek bar, transport buttons, Connect row) ride on one frosted glass sheet, the artwork colour glowing through it.
+            - Glass circles behind the close and menu buttons now sit over the live backdrop.
+            - The Lyrics card keeps its track colour but as frosted glass instead of a loud solid block.
+            - Same safety as before: glass is a skin only, playback/sign-in/search/downloads/API untouched, and any surface that cannot blur falls back to a plain opaque panel.
+            - Nav bar and mini player are exactly the v1.2.0 glass you already liked - untouched.
 
             Install note: this APK is signed by the build machine's debug key, like the earlier builds. If the phone refuses to install it over the old sigma spotify, uninstall the old one first and install this one fresh.
-          files: base/app/build/outputs/apk/debug/sigma-spotify-1.2.0-glass.apk
+          files: base/app/build/outputs/apk/debug/sigma-spotify-1.2.1-glass.apk
