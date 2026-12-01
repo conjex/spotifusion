@@ -1,0 +1,168 @@
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt b/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
+index 5a98182..eb8c277 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/AboutSheet.kt
+@@ -85,7 +85,6 @@ fun GitHubSponsorButton(modifier: Modifier = Modifier, label: String = "Sponsor
+     Box(
+         contentAlignment = Alignment.Center,
+         modifier = modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50))
+-            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(50))
+             .pressable(0.96f) { onClick?.invoke() ?: openUrl(context, SupportReminder.SPONSORS_URL) },
+     ) { Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+ }
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/MusicVideo.kt b/base/app/src/main/java/com/music/spotui/ui/components/MusicVideo.kt
+index 1e64608..38c0d82 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/MusicVideo.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/MusicVideo.kt
+@@ -144,7 +144,7 @@ fun VideoFullscreenButton(modifier: Modifier = Modifier) {
+     ) {
+         Box(
+             contentAlignment = Alignment.Center,
+-            modifier = Modifier.size(32.dp).clip(CircleShape).background(OverMedia),
++            modifier = Modifier.size(32.dp),
+         ) {
+             Icon(
+                 Icons.Default.Fullscreen,
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt b/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
+index 340ee84..e92b663 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/PlayerSheets.kt
+@@ -457,8 +457,6 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
+                                 modifier = Modifier
+                                     .size(36.dp)
+                                     .clip(CircleShape)
+-                                    .background(Color.White.copy(alpha = 0.16f))
+-                                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                                     .clickable { if (playing) SongPlayer.pause() else SongPlayer.play() },
+                             ) {
+                                 Icon(
+@@ -497,8 +495,6 @@ private fun PillButton(label: String, onClick: () -> Unit) {
+         contentAlignment = Alignment.Center,
+         modifier = Modifier
+             .clip(RoundedCornerShape(50))
+-            .background(Color.White.copy(alpha = 0.10f))
+-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+             .clickable(onClick = onClick)
+             .padding(horizontal = 18.dp, vertical = 8.dp),
+     ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+diff --git a/base/app/src/main/java/com/music/spotui/ui/components/ProfileDrawer.kt b/base/app/src/main/java/com/music/spotui/ui/components/ProfileDrawer.kt
+index ca6930d..fa9036d 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/components/ProfileDrawer.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/components/ProfileDrawer.kt
+@@ -196,7 +196,6 @@ fun ProfileDrawerContent(
+                     modifier = Modifier
+                         .clip(RoundedCornerShape(50))
+                         .background(Color.White.copy(alpha = 0.12f))
+-                        .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
+                         .padding(horizontal = 10.dp, vertical = 4.dp),
+                 ) {
+                     Text(
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/ArtistScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/ArtistScreen.kt
+index b0b0db1..6458ea5 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/ArtistScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/ArtistScreen.kt
+@@ -351,7 +351,6 @@ private fun ArtistOverviewContent(
+                                 SongPlayer.setSaved("spotify:artist:${overview.id}", on)
+                             }
+                             .clip(RoundedCornerShape(50))
+-                            .border(1.dp, Color(0xFF727272), RoundedCornerShape(50))
+                             .padding(horizontal = 22.dp, vertical = 7.dp),
+                     ) {
+                         Text(
+@@ -534,7 +533,6 @@ private fun ArtistOverviewContent(
+                     Box(
+                         modifier = Modifier
+                             .clip(RoundedCornerShape(50))
+-                            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
+                             .clickable { showAllPopular = !showAllPopular }
+                             .padding(horizontal = 20.dp, vertical = 8.dp),
+                     ) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+index d796450..a29ac71 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
+@@ -312,7 +312,6 @@ private fun HomePill(label: String, selected: Boolean = false, onClick: () -> Un
+                     // so live blur would look identical and cost a blur pass.
+                     .clip(RoundedCornerShape(100.dp))
+                     .background(Color.White.copy(alpha = 0.08f))
+-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(100.dp))
+             )
+             .clickable(onClick = onClick)
+             .padding(horizontal = 16.dp),
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+index 7bcb72a..ebff456 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+@@ -1551,8 +1551,6 @@ fun PlayerConnectRow(
+             // v1.4.1: this row rendered as an EMPTY capsule on his A24 (the "stray thin pill"
+             // under the transport) with the clipped frostPanel. Plain background + hairline
+             // instead - same look, no clip in the path of the row's contents.
+-            .background(glassTint, RoundedCornerShape(50))
+-            .border(1.dp, com.music.spotui.ui.glass.Glass.Hairline, RoundedCornerShape(50))
+             .padding(start = 16.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
+     ) {
+         // Spotify Connect: current device, opens the device picker.
+@@ -2207,7 +2205,6 @@ private fun NowPlayingArtistAndCreditsSection(
+                         contentAlignment = Alignment.Center,
+                         modifier = Modifier
+                             .clip(RoundedCornerShape(50))
+-                            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
+                             .clickable {
+                                 playerViewModel.goToArtist(SongPlayer.currentTrackId, artName, index) { route ->
+                                     navController.navigate(route)
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/ProfileScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/ProfileScreen.kt
+index 710d618..fc55ecc 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/ProfileScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/ProfileScreen.kt
+@@ -261,7 +261,6 @@ fun ProfileScreen(navController: NavController, userId: String, userName: String
+                                 modifier = Modifier
+                                     .height(34.dp)
+                                     .clip(RoundedCornerShape(50))
+-                                    .border(1.dp, Color(0xFF727272), RoundedCornerShape(50))
+                                     .pressable(0.96f) { showEditDialog = true }
+                                     .padding(horizontal = 20.dp),
+                             ) {
+@@ -286,7 +285,6 @@ fun ProfileScreen(navController: NavController, userId: String, userName: String
+                                 fontWeight = FontWeight.Bold,
+                                 modifier = Modifier
+                                     .clip(RoundedCornerShape(50))
+-                                    .border(1.dp, if (f) Color.White else Color(0xFF727272), RoundedCornerShape(50))
+                                     .pressable(0.96f) {
+                                         com.music.spotui.di.Haptics.confirm()
+                                         following = !f
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/RecentlyPlayedScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/RecentlyPlayedScreen.kt
+index ab69383..310e7a9 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/RecentlyPlayedScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/RecentlyPlayedScreen.kt
+@@ -270,7 +270,6 @@ private fun GroupRow(group: RecentGroup, expanded: Boolean, onToggle: () -> Unit
+         }
+         Box(
+             Modifier.padding(start = 8.dp).size(28.dp).clip(CircleShape)
+-                .border(1.dp, ChevronRing, CircleShape)
+                 .clickable(onClick = onToggle),
+             contentAlignment = Alignment.Center,
+         ) {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+index e2cba6c..638fd9b 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+@@ -351,7 +351,6 @@ fun SumUpSearchScreen(
+                                 // Perf: static frost (still ambient behind it), no blur pass.
+                                 .clip(RoundedCornerShape(50))
+                                 .background(Color.White.copy(alpha = 0.08f))
+-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                                 .pressable(0.96f) {
+                                     dismissKeyboard()
+                                     searchViewModel.search(q)
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/ShowScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/ShowScreen.kt
+index 2d4e6fc..d4ed15a 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/ShowScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/ShowScreen.kt
+@@ -312,7 +312,6 @@ private fun FollowPill(following: Boolean, onClick: () -> Unit) {
+         modifier = Modifier
+             .height(34.dp)
+             .clip(RoundedCornerShape(50))
+-            .border(1.dp, if (following) Color.White else Color(0xFF727272), RoundedCornerShape(50))
+             .background(if (following) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+             .pressable(0.96f, onClick = onClick)
+             .padding(horizontal = 20.dp),
