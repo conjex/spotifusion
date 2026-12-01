@@ -1,0 +1,294 @@
+diff --git a/base/app/src/main/AndroidManifest.xml b/base/app/src/main/AndroidManifest.xml
+index 5ea3365..bbbbe40 100644
+--- a/base/app/src/main/AndroidManifest.xml
++++ b/base/app/src/main/AndroidManifest.xml
+@@ -18,6 +18,7 @@
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
+     <!-- Lock screen player: lets the app bring its player up when the screen wakes while music plays. -->
+     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
++    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+     <uses-permission
+         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+diff --git a/base/app/src/main/java/app/myspoti/MainActivity.kt b/base/app/src/main/java/app/myspoti/MainActivity.kt
+index b7fc4ef..db44616 100644
+--- a/base/app/src/main/java/app/myspoti/MainActivity.kt
++++ b/base/app/src/main/java/app/myspoti/MainActivity.kt
+@@ -269,7 +269,11 @@ class MainActivity : AppCompatActivity() {
+ 
+     /** Lock screen player: this activity, over the keyguard, with only the player reachable. */
+     private fun enterLockPlayer() {
+-        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank() || !signedIn || setupNeeded) return
++        if (!signedIn || setupNeeded) {
++            com.music.spotui.lock.LockPlayer.markFailed(this, "launched but signed out or setup pending, nothing to show")
++            return
++        }
++        // Before the window is visible (new intent / create), so it can appear over the keyguard.
+         setShowWhenLocked(true)
+         com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = true
+         com.music.spotui.lock.LockPlayer.exitHook = { runOnUiThread { leaveLockPlayer() } }
+@@ -282,7 +286,8 @@ class MainActivity : AppCompatActivity() {
+                 com.music.spotui.lock.LockPlayer.unlockHook = null
+             }
+         }
+-        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget()
++        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget(force = true)
++        com.music.spotui.lock.LockPlayer.markShown(this)
+     }
+ 
+     private fun leaveLockPlayer() {
+diff --git a/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt b/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt
+index 3c3f2e4..1d6d982 100644
+--- a/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt
++++ b/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt
+@@ -1,11 +1,23 @@
+ package com.music.spotui.lock
+ 
+ import android.app.KeyguardManager
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
+ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+ import android.content.IntentFilter
++import android.os.Build
++import android.os.Handler
++import android.os.Looper
+ import android.provider.Settings
++import android.util.Log
++import androidx.core.app.NotificationCompat
++import app.myspoti.engine.R
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
+ 
+ /**
+  * Lock screen player: while a track plays and the setting is on, the screen coming on over the
+@@ -13,11 +25,21 @@ import android.provider.Settings
+  * unlock or the player closing puts it away. The receiver exists only while something plays:
+  * [sync] registers it on play and unregisters it on pause/stop, so nothing is held or polled
+  * while idle. No wake locks, no timers.
++ *
++ * v1.5.2: every step is recorded in [lastResult] (shown in Settings) and the launch has a
++ * fallback: if the direct start is not delivered, a full-screen-intent notification is posted.
+  */
+ object LockPlayer {
++    private const val TAG = "LockPlayer"
+     private const val PREFS = "myspoti_prefs"
+     private const val KEY = "lock_player_on"
++    private const val KEY_LAST = "lock_player_last"
++    private const val CHANNEL = "lock_player"
++    private const val NOTIF_ID = 7421
+     private var registeredOn: Context? = null
++    private val main = Handler(Looper.getMainLooper())
++    @Volatile private var attemptAt = 0L
++    @Volatile private var shownAt = 0L
+ 
+     /** Set by MainActivity while it is showing the player over the lock screen. */
+     @Volatile var exitHook: (() -> Unit)? = null
+@@ -27,6 +49,25 @@ object LockPlayer {
+ 
+     fun isOn(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+ 
++    /** True while the screen-wake receiver is registered (only while a track plays and the setting is on). */
++    fun isListening() = registeredOn != null
++
++    fun canFullScreen(ctx: Context): Boolean =
++        if (Build.VERSION.SDK_INT >= 34) (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent() else true
++
++    fun lastResult(ctx: Context): String =
++        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST, null) ?: "no attempt yet"
++
++    private fun record(ctx: Context, msg: String) {
++        val line = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + " " + msg
++        Log.d(TAG, line)
++        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST, line).apply()
++        resultTick.value = resultTick.value + 1
++    }
++
++    /** Bumped whenever [lastResult] changes, so Settings recomposes. */
++    val resultTick = androidx.compose.runtime.mutableStateOf(0)
++
+     fun setOn(ctx: Context, on: Boolean) {
+         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
+         if (!on) sync(ctx, false)
+@@ -43,26 +84,101 @@ object LockPlayer {
+                 addAction(Intent.ACTION_SCREEN_OFF)
+                 addAction(Intent.ACTION_USER_PRESENT)
+             }
+-            runCatching { app.registerReceiver(receiver, f); registeredOn = app }
++            runCatching {
++                if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED)
++                else app.registerReceiver(receiver, f)
++                registeredOn = app
++            }
++                .onSuccess { record(app, "listening for screen wake (music playing)") }
++                .onFailure { record(app, "could not register the screen receiver: ${it.javaClass.simpleName}") }
+         } else if (!want && registeredOn != null) {
+             runCatching { app.unregisterReceiver(receiver) }
+             registeredOn = null
++            record(app, "stopped listening (music stopped or setting off)")
+             exit()
++        } else if (!want && playing && isOn(app) && !hasPermission(app)) {
++            record(app, "not listening: Appear on top is not granted")
+         }
+     }
+ 
+-    fun exit() { exitHook?.invoke() }
++    fun exit() {
++        exitHook?.invoke()
++        runCatching { notificationManager()?.cancel(NOTIF_ID) }
++    }
++
++    private var appCtx: Context? = null
++    private fun notificationManager() = appCtx?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
++
++    fun markFailed(ctx: Context, msg: String) = record(ctx, msg)
++
++    /** MainActivity confirms the player really came up over the lock screen. */
++    fun markShown(ctx: Context) {
++        shownAt = System.currentTimeMillis()
++        record(ctx, "player shown over the lock screen")
++        runCatching { notificationManager()?.cancel(NOTIF_ID) }
++    }
++
++    /** Preview button: launches exactly like a screen wake, after a short delay so the phone can be locked first. */
++    fun previewIn(ctx: Context, seconds: Int) {
++        val app = ctx.applicationContext
++        record(app, "preview: launching in ${seconds}s, lock the phone now")
++        main.postDelayed({ launch(app, "preview") }, seconds * 1000L)
++    }
++
++    private fun launchIntent(ctx: Context) = Intent(ctx, app.myspoti.MainActivity::class.java)
++        .putExtra("lock_player", true)
++        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
++
++    private fun launch(ctx: Context, why: String) {
++        appCtx = ctx.applicationContext
++        attemptAt = System.currentTimeMillis()
++        val overlay = hasPermission(ctx)
++        record(ctx, "$why: launching (Appear on top ${if (overlay) "granted" else "NOT granted"})")
++        runCatching { ctx.startActivity(launchIntent(ctx)) }
++            .onFailure { record(ctx, "$why: startActivity threw ${it.javaClass.simpleName}") }
++        // If the activity did not report in, the system blocked the background start: fall back to a full-screen notification.
++        val started = attemptAt
++        main.postDelayed({
++            if (shownAt >= started) return@postDelayed
++            postFullScreen(ctx, why, overlay)
++        }, 1200)
++    }
++
++    private fun postFullScreen(ctx: Context, why: String, overlay: Boolean) {
++        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
++        if (!canFullScreen(ctx)) {
++            record(ctx, "$why: launch blocked (overlay ${if (overlay) "granted" else "missing"}) and full-screen notifications are not allowed for the app")
++            return
++        }
++        if (nm.getNotificationChannel(CHANNEL) == null) {
++            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Lock screen player", NotificationManager.IMPORTANCE_HIGH).apply {
++                setSound(null, null); enableVibration(false); setShowBadge(false)
++            })
++        }
++        val pi = PendingIntent.getActivity(ctx, 21, launchIntent(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
++        val n = NotificationCompat.Builder(ctx, CHANNEL)
++            .setSmallIcon(R.mipmap.ic_launcher)
++            .setContentTitle("Now playing")
++            .setCategory(NotificationCompat.CATEGORY_ALARM)
++            .setPriority(NotificationCompat.PRIORITY_HIGH)
++            .setOngoing(false)
++            .setAutoCancel(true)
++            .setTimeoutAfter(15_000)
++            .setContentIntent(pi)
++            .setFullScreenIntent(pi, true)
++            .build()
++        runCatching { nm.notify(NOTIF_ID, n) }
++            .onSuccess { record(ctx, "$why: direct launch blocked, posted full-screen notification as fallback") }
++            .onFailure { record(ctx, "$why: direct launch blocked and notification failed: ${it.javaClass.simpleName}") }
++    }
+ 
+     private val receiver = object : BroadcastReceiver() {
+         override fun onReceive(context: Context, intent: Intent) {
+             when (intent.action) {
+                 Intent.ACTION_SCREEN_ON -> {
+                     val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+-                    if (km.isKeyguardLocked) runCatching {
+-                        context.startActivity(Intent(context, app.myspoti.MainActivity::class.java)
+-                            .putExtra("lock_player", true)
+-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+-                    }
++                    if (km.isKeyguardLocked) launch(context, "screen woke")
++                    else record(context, "screen woke, keyguard not showing: nothing to do")
+                 }
+                 Intent.ACTION_SCREEN_OFF -> exit()
+                 Intent.ACTION_USER_PRESENT -> unlockHook?.invoke()
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+index 95257a5..e92e159 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+@@ -37,8 +37,8 @@ object PlayerSheet {
+     }
+ 
+     /** Tap on the widget card: open the player as an expansion of the card, if something is loaded. */
+-    fun showFromWidget() {
+-        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank()) return
++    fun showFromWidget(force: Boolean = false) {
++        if (!force && com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank()) return
+         fromWidget.value = true
+         open.value = true
+     }
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+index c2f8620..dd8968e 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+@@ -265,12 +265,23 @@ private fun CrossfadeRow() {
+ private fun LockPlayerRow() {
+     val ctx = androidx.compose.ui.platform.LocalContext.current
+     var on by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isOn(ctx) && com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
++    var overlay by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
++    var battery by remember { androidx.compose.runtime.mutableStateOf(app.myspoti.power.BatteryExemption.isExempt(ctx)) }
++    var listening by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isListening()) }
++    var fsi by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.canFullScreen(ctx)) }
++    val tick = com.music.spotui.lock.LockPlayer.resultTick.value
+     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+         val ok = com.music.spotui.lock.LockPlayer.hasPermission(ctx)
++        overlay = ok
++        battery = app.myspoti.power.BatteryExemption.isExempt(ctx)
++        fsi = com.music.spotui.lock.LockPlayer.canFullScreen(ctx)
+         // Back from the permission screen with it granted: switch on.
+         if (ok && !on && com.music.spotui.lock.LockPlayer.isOn(ctx)) { on = true; com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying()) }
+         if (!ok) on = false
++        listening = com.music.spotui.lock.LockPlayer.isListening()
+     }
++    // Keep "listening" fresh whenever a new result line arrives.
++    androidx.compose.runtime.LaunchedEffect(tick) { listening = com.music.spotui.lock.LockPlayer.isListening() }
+     OptionRow(
+         label = "Lock screen player",
+         detail = if (on) "On: the player shows over the lock screen when the screen wakes while music plays"
+@@ -288,6 +299,26 @@ private fun LockPlayerRow() {
+             }
+         },
+     )
++    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
++        fun line(label: String, ok: Boolean, yes: String, no: String) = "${if (ok) "OK" else "NO"}  $label: ${if (ok) yes else no}"
++        val lines = listOf(
++            line("Appear on top", overlay, "granted", "not granted"),
++            line("Battery", battery, "unrestricted", "optimised (may be killed in the background)"),
++            line("Full-screen fallback", fsi, "allowed", "not allowed"),
++            line("Screen-wake listener", listening, "registered now", "not registered (only while music plays and the switch is on)"),
++        )
++        for (l in lines) Text(l, color = if (l.startsWith("OK")) Color(0xFFB3B3B3) else Color.White, fontSize = 12.sp)
++        Text("Last: " + com.music.spotui.lock.LockPlayer.lastResult(ctx).also { tick }, color = Color(0xFFB3B3B3), fontSize = 12.sp,
++            modifier = Modifier.padding(top = 4.dp))
++        Text(
++            "Preview lock screen player (6 s, lock your phone now)", color = Color.Black, fontSize = 14.sp,
++            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
++                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
++                .background(Color.White)
++                .clickable { com.music.spotui.lock.LockPlayer.previewIn(ctx, 6) }
++                .padding(horizontal = 14.dp, vertical = 8.dp),
++        )
++    }
+ }
+ 
+ /** Screen rotation: portrait (default), automatic or landscape. */
