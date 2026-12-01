@@ -61,7 +61,7 @@ jobs:
           git commit -m 'feat: lock screen player diagnostics, preview button, full-screen fallback' || echo "nothing to commit"
           git push origin HEAD:main
 
-      - uses: softprops/action-gh-release@v4
+      - uses: softprops/action-gh-release@v3
         with:
           files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.2-lock.apk
           tag_name: v1.5.2-lock.1
