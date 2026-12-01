@@ -275,6 +275,12 @@ class MainActivity : AppCompatActivity() {
             com.music.spotui.lossless.ZarzSession.grants.value = intent.data.toString()
             return
         }
+        // Tap on the now-playing card widget: straight into the full player.
+        if (intent.getBooleanExtra("open_player", false)) {
+            intent.removeExtra("open_player")
+            com.music.spotui.ui.navigation.PlayerSheet.showFromWidget()
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val uri = spotifyUri(intent.data?.toString() ?: return) ?: return

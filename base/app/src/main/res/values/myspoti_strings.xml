@@ -185,6 +185,7 @@
     <string name="beta_logs_copied">Logs copied</string>
     <string name="beta_logs_share">Share</string>
     <string name="beta_logs_close">Close</string>
+    <string name="widget_card_description">Now playing card: cover, progress and controls</string>
     <string name="widget_description">Now playing, with play and skip buttons</string>
     <string name="widget_previous">Previous</string>
     <string name="widget_next">Next</string>

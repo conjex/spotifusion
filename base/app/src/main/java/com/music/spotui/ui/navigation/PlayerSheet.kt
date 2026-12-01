@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +24,18 @@ import kotlinx.coroutines.flow.drop
 object PlayerSheet {
     val open = mutableStateOf(false)
 
+    /** Set when the player is opened from the now-playing card widget: it expands up from the bottom instead of just rising. */
+    val fromWidget = mutableStateOf(false)
+
     fun show() { open.value = true }
     fun close() { open.value = false }
+
+    /** Tap on the widget card: open the player as an expansion of the card, if something is loaded. */
+    fun showFromWidget() {
+        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank()) return
+        fromWidget.value = true
+        open.value = true
+    }
 }
 
 @Composable
@@ -37,10 +48,20 @@ fun PlayerOverlay(navController: NavController) {
         visible = PlayerSheet.open.value,
         // Liquid motion (taurus "respond"): the player rises on a spring with a little
         // bounce instead of a fixed curve; the exit stays quick and linear-ish.
-        enter = slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it },
+        enter = if (PlayerSheet.fromWidget.value) {
+            // Widget entrance: grows up from the card's place at the bottom, the frosted player fading in as it scales.
+            slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it / 2 } +
+                androidx.compose.animation.scaleIn(
+                    androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                    initialScale = 0.82f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
+                ) + androidx.compose.animation.fadeIn(tween(220))
+        } else slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it },
         exit = slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it },
     ) {
         BackHandler { PlayerSheet.close() }
+        // The next ordinary open uses the normal rise again.
+        DisposableEffect(Unit) { onDispose { PlayerSheet.fromWidget.value = false } }
         val settled = remember { derivedStateOf { transition.currentState == transition.targetState } }
         CompositionLocalProvider(LocalPageSettled provides settled) {
             // A podcast episode gets the podcast player (±15 s, speed, sleep timer, no shuffle);
