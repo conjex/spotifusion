@@ -145,6 +145,7 @@ fun SettingsScreen(navController: NavController) {
             )
             AccentRow()
             OrientationRow()
+            LockPlayerRow()
             LanguageRow()
             Divider()
 
@@ -257,6 +258,36 @@ private fun CrossfadeRow() {
             }
         }
     }
+}
+
+/** Lock screen player: the full player over the lock screen when the screen wakes while music plays. */
+@Composable
+private fun LockPlayerRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isOn(ctx) && com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        val ok = com.music.spotui.lock.LockPlayer.hasPermission(ctx)
+        // Back from the permission screen with it granted: switch on.
+        if (ok && !on && com.music.spotui.lock.LockPlayer.isOn(ctx)) { on = true; com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying()) }
+        if (!ok) on = false
+    }
+    OptionRow(
+        label = "Lock screen player",
+        detail = if (on) "On: the player shows over the lock screen when the screen wakes while music plays"
+        else "Needs \"Appear on top\" permission; only active while music plays",
+        checked = on,
+        onChecked = { want ->
+            if (!want) { com.music.spotui.lock.LockPlayer.setOn(ctx, false); on = false }
+            else if (com.music.spotui.lock.LockPlayer.hasPermission(ctx)) {
+                com.music.spotui.lock.LockPlayer.setOn(ctx, true); on = true
+                com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying())
+            } else {
+                com.music.spotui.lock.LockPlayer.setOn(ctx, true)
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + ctx.packageName)))
+            }
+        },
+    )
 }
 
 /** Screen rotation: portrait (default), automatic or landscape. */

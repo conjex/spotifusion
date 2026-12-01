@@ -379,6 +379,7 @@ object SongPlayer {
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        runCatching { com.music.spotui.lock.LockPlayer.sync(Graph.app, isPlaying() && !ad) }
         runCatching { com.music.spotui.widget.NowPlayingCardWidget.show(Graph.app, title, artist, cover, isPlaying() && !ad) }
     }
 

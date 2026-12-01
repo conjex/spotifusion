@@ -267,12 +267,46 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    /** Lock screen player: this activity, over the keyguard, with only the player reachable. */
+    private fun enterLockPlayer() {
+        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank() || !signedIn || setupNeeded) return
+        setShowWhenLocked(true)
+        com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = true
+        com.music.spotui.lock.LockPlayer.exitHook = { runOnUiThread { leaveLockPlayer() } }
+        // Unlocked from here: carry on as the normal app, player still open.
+        com.music.spotui.lock.LockPlayer.unlockHook = {
+            runOnUiThread {
+                com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = false
+                setShowWhenLocked(false)
+                com.music.spotui.lock.LockPlayer.exitHook = null
+                com.music.spotui.lock.LockPlayer.unlockHook = null
+            }
+        }
+        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget()
+    }
+
+    private fun leaveLockPlayer() {
+        com.music.spotui.lock.LockPlayer.exitHook = null
+        com.music.spotui.lock.LockPlayer.unlockHook = null
+        if (!com.music.spotui.ui.navigation.PlayerSheet.lockMode.value) return
+        com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = false
+        com.music.spotui.ui.navigation.PlayerSheet.open.value = false
+        setShowWhenLocked(false)
+        moveTaskToBack(true)
+    }
+
     /** Spotify links (open.spotify.com/...) play their item; voice search plays its best match. */
     private fun handle(intent: Intent?) {
         intent ?: return
         // The SpotiFLAC verification's return (spotiflac://session-grant?grant=…&state=…).
         if (intent.data?.scheme == "spotiflac" && intent.data?.host == "session-grant") {
             com.music.spotui.lossless.ZarzSession.grants.value = intent.data.toString()
+            return
+        }
+        // Screen on over the lock screen while playing: the same full player, shown when locked.
+        if (intent.getBooleanExtra("lock_player", false)) {
+            intent.removeExtra("lock_player")
+            enterLockPlayer()
             return
         }
         // Tap on the now-playing card widget: straight into the full player.

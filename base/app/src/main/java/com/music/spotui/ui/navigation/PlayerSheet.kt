@@ -28,7 +28,13 @@ object PlayerSheet {
     val fromWidget = mutableStateOf(false)
 
     fun show() { open.value = true }
-    fun close() { open.value = false }
+    /** True while the player is shown over the lock screen: closing it puts the app away instead of uncovering the pages. */
+    val lockMode = mutableStateOf(false)
+
+    fun close() {
+        if (lockMode.value) { com.music.spotui.lock.LockPlayer.exit(); return }
+        open.value = false
+    }
 
     /** Tap on the widget card: open the player as an expansion of the card, if something is loaded. */
     fun showFromWidget() {
