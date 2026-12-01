@@ -65,6 +65,6 @@ jobs:
         with:
           files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.4-lock.apk
           tag_name: v1.5.4-lock.2
-          name: sigma spotify 1.5.4 - lock card expanded player
+          name: sigma spotify 1.5.4 - lock screen player, expanded card
           body: |
             Lock screen player diagnostics: the Settings row shows the state each link depends on and the last launch result, a Preview button launches the player over the lock screen, and a full-screen notification is the fallback if the direct launch is blocked.
