@@ -19,12 +19,12 @@ jobs:
       - name: Apply the lock screen card widget patch
         run: |
           set -euo pipefail
-          p=$(ls *widget-card-v7*.patch | head -1)
+          p=$(ls *widget-card-v8*.patch | head -1)
           # Idempotent: main may already carry the patch (re-run after a partial failure).
           if git apply --check "$p" 2>/dev/null; then
             git apply "$p"
           else
-            echo "patch v7 already applied, continuing"
+            echo "patch v8 already applied, continuing"
           fi
           git status --short
 
@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           ./gradlew assembleDebug
           f=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.5.3-lock.apk
+          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.5.4-lock.apk
           ls -l app/build/outputs/apk/debug/
 
       - name: Commit the glass build
@@ -63,8 +63,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v3
         with:
-          files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.3-lock.apk
-          tag_name: v1.5.3-lock.1
-          name: sigma spotify 1.5.3 - lock card design pass
+          files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.4-lock.apk
+          tag_name: v1.5.4-lock.1
+          name: sigma spotify 1.5.4 - lock card expanded player
           body: |
             Lock screen player diagnostics: the Settings row shows the state each link depends on and the last launch result, a Preview button launches the player over the lock screen, and a full-screen notification is the fallback if the direct launch is blocked.
