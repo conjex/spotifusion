@@ -19,12 +19,12 @@ jobs:
       - name: Apply the lock screen card widget patch
         run: |
           set -euo pipefail
-          p=$(ls *widget-card-v9*.patch | head -1)
+          p=$(ls *widget-card-v10*.patch | head -1)
           # Idempotent: main may already carry the patch (re-run after a partial failure).
           if git apply --check "$p" 2>/dev/null; then
             git apply "$p"
           else
-            echo "patch v9 already applied, continuing"
+            echo "patch v10 already applied, continuing"
           fi
           git status --short
 
