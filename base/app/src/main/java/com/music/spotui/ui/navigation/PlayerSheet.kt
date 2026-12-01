@@ -37,8 +37,8 @@ object PlayerSheet {
     }
 
     /** Tap on the widget card: open the player as an expansion of the card, if something is loaded. */
-    fun showFromWidget() {
-        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank()) return
+    fun showFromWidget(force: Boolean = false) {
+        if (!force && com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank()) return
         fromWidget.value = true
         open.value = true
     }

@@ -265,12 +265,23 @@ private fun CrossfadeRow() {
 private fun LockPlayerRow() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var on by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isOn(ctx) && com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
+    var overlay by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
+    var battery by remember { androidx.compose.runtime.mutableStateOf(app.myspoti.power.BatteryExemption.isExempt(ctx)) }
+    var listening by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isListening()) }
+    var fsi by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.canFullScreen(ctx)) }
+    val tick = com.music.spotui.lock.LockPlayer.resultTick.value
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         val ok = com.music.spotui.lock.LockPlayer.hasPermission(ctx)
+        overlay = ok
+        battery = app.myspoti.power.BatteryExemption.isExempt(ctx)
+        fsi = com.music.spotui.lock.LockPlayer.canFullScreen(ctx)
         // Back from the permission screen with it granted: switch on.
         if (ok && !on && com.music.spotui.lock.LockPlayer.isOn(ctx)) { on = true; com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying()) }
         if (!ok) on = false
+        listening = com.music.spotui.lock.LockPlayer.isListening()
     }
+    // Keep "listening" fresh whenever a new result line arrives.
+    androidx.compose.runtime.LaunchedEffect(tick) { listening = com.music.spotui.lock.LockPlayer.isListening() }
     OptionRow(
         label = "Lock screen player",
         detail = if (on) "On: the player shows over the lock screen when the screen wakes while music plays"
@@ -288,6 +299,26 @@ private fun LockPlayerRow() {
             }
         },
     )
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        fun line(label: String, ok: Boolean, yes: String, no: String) = "${if (ok) "OK" else "NO"}  $label: ${if (ok) yes else no}"
+        val lines = listOf(
+            line("Appear on top", overlay, "granted", "not granted"),
+            line("Battery", battery, "unrestricted", "optimised (may be killed in the background)"),
+            line("Full-screen fallback", fsi, "allowed", "not allowed"),
+            line("Screen-wake listener", listening, "registered now", "not registered (only while music plays and the switch is on)"),
+        )
+        for (l in lines) Text(l, color = if (l.startsWith("OK")) Color(0xFFB3B3B3) else Color.White, fontSize = 12.sp)
+        Text("Last: " + com.music.spotui.lock.LockPlayer.lastResult(ctx).also { tick }, color = Color(0xFFB3B3B3), fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp))
+        Text(
+            "Preview lock screen player (6 s, lock your phone now)", color = Color.Black, fontSize = 14.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(Color.White)
+                .clickable { com.music.spotui.lock.LockPlayer.previewIn(ctx, 6) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
 }
 
 /** Screen rotation: portrait (default), automatic or landscape. */

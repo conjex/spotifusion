@@ -269,7 +269,11 @@ class MainActivity : AppCompatActivity() {
 
     /** Lock screen player: this activity, over the keyguard, with only the player reachable. */
     private fun enterLockPlayer() {
-        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank() || !signedIn || setupNeeded) return
+        if (!signedIn || setupNeeded) {
+            com.music.spotui.lock.LockPlayer.markFailed(this, "launched but signed out or setup pending, nothing to show")
+            return
+        }
+        // Before the window is visible (new intent / create), so it can appear over the keyguard.
         setShowWhenLocked(true)
         com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = true
         com.music.spotui.lock.LockPlayer.exitHook = { runOnUiThread { leaveLockPlayer() } }
@@ -282,7 +286,8 @@ class MainActivity : AppCompatActivity() {
                 com.music.spotui.lock.LockPlayer.unlockHook = null
             }
         }
-        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget()
+        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget(force = true)
+        com.music.spotui.lock.LockPlayer.markShown(this)
     }
 
     private fun leaveLockPlayer() {

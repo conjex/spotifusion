@@ -896,7 +896,6 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(closeSource, 0.9f)
                 .clickable(
                     interactionSource = closeSource,
@@ -943,7 +942,6 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .frostPanel(RoundedCornerShape(50), tintColor = glassTint)
                 .pressScale(menuSource, 0.9f)
                 .clickable(
                     interactionSource = menuSource,
@@ -1404,7 +1402,7 @@ fun PlayerFull(
                         }
                     }
                 }
-                .padding(11.dp)
+                .padding(8.dp)
                 .glyphShadow()
                 .drawWithContent {
                     drawContent()
@@ -1434,7 +1432,7 @@ fun PlayerFull(
                     // is on (reordered once at toggle) — never re-shuffle per tap.
                     playerViewModel.playPreviousSong(queueSongs, context)
                 }
-                .padding(12.dp)
+                .padding(9.dp)
                 .glyphShadow()
             ,
             tint = Color.White,
@@ -1478,7 +1476,7 @@ fun PlayerFull(
             contentAlignment = Alignment.Center
         ) {
             com.music.spotui.ui.components.PlayPauseIcon(
-                modifier = Modifier.size(26.dp).glyphShadow(),
+                modifier = Modifier.size(36.dp).glyphShadow(),
                 tint = Color.White,
                 playing = songPlayingState,
                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
@@ -1494,7 +1492,7 @@ fun PlayerFull(
                 .clickable(nextSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
                     playerViewModel.playNextSongs(queueSongs, context)
                 }
-                .padding(12.dp)
+                .padding(9.dp)
                 .glyphShadow()
             ,
             tint = Color.White,
@@ -1515,7 +1513,7 @@ fun PlayerFull(
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                 }
-                .padding(11.dp)
+                .padding(8.dp)
                 .glyphShadow()
                 .drawWithContent {
                     drawContent()
