@@ -19,15 +19,13 @@ jobs:
       - name: Apply the lock screen card widget patch
         run: |
           set -euo pipefail
-          for v in 1 2; do
-            p=$(ls *widget-card-v$v.patch | head -1)
-            # Idempotent: main may already carry the patch (re-run after a partial failure).
-            if git apply --check "$p" 2>/dev/null; then
-              git apply "$p"
-            else
-              echo "patch v$v already applied, continuing"
-            fi
-          done
+          p=$(ls *widget-card-v3*.patch | head -1)
+          # Idempotent: main may already carry the patch (re-run after a partial failure).
+          if git apply --check "$p" 2>/dev/null; then
+            git apply "$p"
+          else
+            echo "patch v3 already applied, continuing"
+          fi
           git status --short
 
       - uses: actions/setup-java@v6
@@ -51,7 +49,7 @@ jobs:
           set -euo pipefail
           ./gradlew assembleDebug
           f=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.5.0-widget.apk
+          mv "$f" app/build/outputs/apk/debug/sigma-spotify-1.5.1-lock.apk
           ls -l app/build/outputs/apk/debug/
 
       - name: Commit the glass build
@@ -60,13 +58,13 @@ jobs:
           git config user.name 'sigma-glass-bot'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
-          git commit -m 'feat: now-playing card widget for home and lock screen' || echo "nothing to commit"
+          git commit -m 'feat: lock screen player, liquid glass transport, card widget tap-to-expand' || echo "nothing to commit"
           git push origin HEAD:main
 
       - uses: softprops/action-gh-release@v3
         with:
-          files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.0-widget.apk
-          tag_name: v1.5.0-widget.1
-          name: sigma spotify 1.5.0 - now-playing card widget
+          files: base/app/build/outputs/apk/debug/sigma-spotify-1.5.1-lock.apk
+          tag_name: v1.5.1-lock.1
+          name: sigma spotify 1.5.1 - lock screen player
           body: |
-            New: a now-playing card widget (home screen and Good Lock lock screen). Frosted card built from a blurred, darkened copy of the cover, art, title, artist, progress, previous / play-pause / next, tap to open the player. Everything else is unchanged from 1.4.1.
+            Lock screen player (turn it on in Settings), liquid glass transport buttons, and the now-playing card widget.
