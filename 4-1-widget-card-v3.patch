@@ -1,0 +1,501 @@
+diff --git a/base/app/src/main/AndroidManifest.xml b/base/app/src/main/AndroidManifest.xml
+index f1f6c3d..5ea3365 100644
+--- a/base/app/src/main/AndroidManifest.xml
++++ b/base/app/src/main/AndroidManifest.xml
+@@ -16,6 +16,8 @@
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
++    <!-- Lock screen player: lets the app bring its player up when the screen wakes while music plays. -->
++    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+     <uses-permission
+         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+diff --git a/base/app/src/main/java/app/myspoti/MainActivity.kt b/base/app/src/main/java/app/myspoti/MainActivity.kt
+index 28b80f4..b7fc4ef 100644
+--- a/base/app/src/main/java/app/myspoti/MainActivity.kt
++++ b/base/app/src/main/java/app/myspoti/MainActivity.kt
+@@ -267,6 +267,34 @@ class MainActivity : AppCompatActivity() {
+     }
+ 
+ 
++    /** Lock screen player: this activity, over the keyguard, with only the player reachable. */
++    private fun enterLockPlayer() {
++        if (com.music.spotui.di.SongPlayer.nowPlaying.value.uri.isBlank() || !signedIn || setupNeeded) return
++        setShowWhenLocked(true)
++        com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = true
++        com.music.spotui.lock.LockPlayer.exitHook = { runOnUiThread { leaveLockPlayer() } }
++        // Unlocked from here: carry on as the normal app, player still open.
++        com.music.spotui.lock.LockPlayer.unlockHook = {
++            runOnUiThread {
++                com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = false
++                setShowWhenLocked(false)
++                com.music.spotui.lock.LockPlayer.exitHook = null
++                com.music.spotui.lock.LockPlayer.unlockHook = null
++            }
++        }
++        com.music.spotui.ui.navigation.PlayerSheet.showFromWidget()
++    }
++
++    private fun leaveLockPlayer() {
++        com.music.spotui.lock.LockPlayer.exitHook = null
++        com.music.spotui.lock.LockPlayer.unlockHook = null
++        if (!com.music.spotui.ui.navigation.PlayerSheet.lockMode.value) return
++        com.music.spotui.ui.navigation.PlayerSheet.lockMode.value = false
++        com.music.spotui.ui.navigation.PlayerSheet.open.value = false
++        setShowWhenLocked(false)
++        moveTaskToBack(true)
++    }
++
+     /** Spotify links (open.spotify.com/...) play their item; voice search plays its best match. */
+     private fun handle(intent: Intent?) {
+         intent ?: return
+@@ -275,6 +303,12 @@ class MainActivity : AppCompatActivity() {
+             com.music.spotui.lossless.ZarzSession.grants.value = intent.data.toString()
+             return
+         }
++        // Screen on over the lock screen while playing: the same full player, shown when locked.
++        if (intent.getBooleanExtra("lock_player", false)) {
++            intent.removeExtra("lock_player")
++            enterLockPlayer()
++            return
++        }
+         // Tap on the now-playing card widget: straight into the full player.
+         if (intent.getBooleanExtra("open_player", false)) {
+             intent.removeExtra("open_player")
+diff --git a/base/app/src/main/java/com/music/spotui/di/SongPlayer.kt b/base/app/src/main/java/com/music/spotui/di/SongPlayer.kt
+index 2859070..68f847f 100644
+--- a/base/app/src/main/java/com/music/spotui/di/SongPlayer.kt
++++ b/base/app/src/main/java/com/music/spotui/di/SongPlayer.kt
+@@ -379,6 +379,7 @@ object SongPlayer {
+             artist = artist,
+             coverUrl = cover,
+             playing = isPlaying() && !ad)
++        runCatching { com.music.spotui.lock.LockPlayer.sync(Graph.app, isPlaying() && !ad) }
+         runCatching { com.music.spotui.widget.NowPlayingCardWidget.show(Graph.app, title, artist, cover, isPlaying() && !ad) }
+     }
+ 
+diff --git a/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt b/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt
+new file mode 100644
+index 0000000..3c3f2e4
+--- /dev/null
++++ b/base/app/src/main/java/com/music/spotui/lock/LockPlayer.kt
+@@ -0,0 +1,72 @@
++package com.music.spotui.lock
++
++import android.app.KeyguardManager
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.provider.Settings
++
++/**
++ * Lock screen player: while a track plays and the setting is on, the screen coming on over the
++ * lock screen brings the app's own full player up (MainActivity, shown when locked); screen off,
++ * unlock or the player closing puts it away. The receiver exists only while something plays:
++ * [sync] registers it on play and unregisters it on pause/stop, so nothing is held or polled
++ * while idle. No wake locks, no timers.
++ */
++object LockPlayer {
++    private const val PREFS = "myspoti_prefs"
++    private const val KEY = "lock_player_on"
++    private var registeredOn: Context? = null
++
++    /** Set by MainActivity while it is showing the player over the lock screen. */
++    @Volatile var exitHook: (() -> Unit)? = null
++    @Volatile var unlockHook: (() -> Unit)? = null
++
++    fun hasPermission(ctx: Context) = Settings.canDrawOverlays(ctx)
++
++    fun isOn(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
++
++    fun setOn(ctx: Context, on: Boolean) {
++        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
++        if (!on) sync(ctx, false)
++    }
++
++    /** Called with every playback state change. */
++    @Synchronized
++    fun sync(ctx: Context, playing: Boolean) {
++        val app = ctx.applicationContext
++        val want = playing && isOn(app) && hasPermission(app)
++        if (want && registeredOn == null) {
++            val f = IntentFilter().apply {
++                addAction(Intent.ACTION_SCREEN_ON)
++                addAction(Intent.ACTION_SCREEN_OFF)
++                addAction(Intent.ACTION_USER_PRESENT)
++            }
++            runCatching { app.registerReceiver(receiver, f); registeredOn = app }
++        } else if (!want && registeredOn != null) {
++            runCatching { app.unregisterReceiver(receiver) }
++            registeredOn = null
++            exit()
++        }
++    }
++
++    fun exit() { exitHook?.invoke() }
++
++    private val receiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context, intent: Intent) {
++            when (intent.action) {
++                Intent.ACTION_SCREEN_ON -> {
++                    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
++                    if (km.isKeyguardLocked) runCatching {
++                        context.startActivity(Intent(context, app.myspoti.MainActivity::class.java)
++                            .putExtra("lock_player", true)
++                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
++                    }
++                }
++                Intent.ACTION_SCREEN_OFF -> exit()
++                Intent.ACTION_USER_PRESENT -> unlockHook?.invoke()
++            }
++        }
++    }
++}
+diff --git a/base/app/src/main/java/com/music/spotui/ui/glass/LiquidDisc.kt b/base/app/src/main/java/com/music/spotui/ui/glass/LiquidDisc.kt
+new file mode 100644
+index 0000000..a3e5d72
+--- /dev/null
++++ b/base/app/src/main/java/com/music/spotui/ui/glass/LiquidDisc.kt
+@@ -0,0 +1,142 @@
++package com.music.spotui.ui.glass
++
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.Paint
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.drawscope.translate
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.unit.dp
++
++/**
++ * A liquid-glass disc for the player's transport controls (v1.5): a soft drop shadow so it sits
++ * above the sheet, a vertical gradient body picking up the backdrop colour, a soft inner glow and
++ * a blurred highlight at the top-left, a rim only where light would hit (bright over the top-left
++ * ~120 degrees, a faint 0.5dp edge bottom-right), and for the puck an inner shadow on the bottom
++ * edge plus a specular that follows the circle's curve and is clipped to it. Drawn with plain
++ * gradients: no blur pass, no offscreen layer except the glyph shadow.
++ */
++fun Modifier.liquidDisc(tint: Color, puck: Boolean = false): Modifier = this
++    // 1. Drop shadow (outside the clip): a radial falloff below the disc.
++    .drawBehind {
++        val r = size.minDimension / 2f
++        val lift = (if (puck) 5.dp else 3.dp).toPx()
++        val spread = (if (puck) 12.dp else 8.dp).toPx()
++        drawCircle(
++            brush = Brush.radialGradient(
++                0.60f to Color.Black.copy(alpha = if (puck) 0.42f else 0.32f),
++                1f to Color.Transparent,
++                center = Offset(size.width / 2f, size.height / 2f + lift),
++                radius = r + spread,
++            ),
++            radius = r + spread,
++            center = Offset(size.width / 2f, size.height / 2f + lift),
++        )
++    }
++    .clip(CircleShape)
++    // 2. Body, inner glow, highlight, inner shadow.
++    .drawBehind {
++        val w = size.width
++        val h = size.height
++        val r = size.minDimension / 2f
++        val top = lerp(Color.White, tint, 0.28f)
++        val bottom = lerp(tint, Color.Black, 0.55f)
++        drawRect(Brush.verticalGradient(listOf(
++            top.copy(alpha = if (puck) 0.30f else 0.24f),
++            bottom.copy(alpha = if (puck) 0.42f else 0.36f),
++        )))
++        // Broad soft inner glow.
++        drawCircle(
++            brush = Brush.radialGradient(
++                listOf(Color.White.copy(alpha = if (puck) 0.14f else 0.10f), Color.Transparent),
++                center = Offset(w * 0.5f, h * 0.36f), radius = r * 0.95f),
++            radius = r, center = Offset(w / 2f, h / 2f),
++        )
++        // Soft blurred highlight near the top-left, inside the circle.
++        drawCircle(
++            brush = Brush.radialGradient(
++                listOf(Color.White.copy(alpha = if (puck) 0.30f else 0.22f), Color.Transparent),
++                center = Offset(w * 0.34f, h * 0.27f), radius = r * 0.55f),
++            radius = r, center = Offset(w / 2f, h / 2f),
++        )
++        if (puck) {
++            // Inner shadow hugging the bottom edge.
++            drawCircle(
++                brush = Brush.radialGradient(
++                    0f to Color.Transparent, 0.74f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.38f),
++                    center = Offset(w / 2f, h * 0.44f), radius = r * 1.08f),
++                radius = r, center = Offset(w / 2f, h / 2f),
++            )
++        }
++    }
++    // 3. Rim and specular, over the content.
++    .drawWithContent {
++        drawContent()
++        val rimW = (if (puck) 1.5.dp else 1.dp).toPx()
++        val half = rimW / 2f
++        val box = Size(size.width - rimW, size.height - rimW)
++        val at = Offset(half, half)
++        // Bright rim over the top-left ~120 degrees (centred on 225deg), fading out at both ends.
++        val lit = Brush.sweepGradient(
++            0f to Color.Transparent,
++            0.458f to Color.Transparent,
++            0.625f to Color.White.copy(alpha = if (puck) 0.95f else 0.85f),
++            0.792f to Color.Transparent,
++            1f to Color.Transparent,
++            center = Offset(size.width / 2f, size.height / 2f),
++        )
++        drawArc(lit, startAngle = 165f, sweepAngle = 120f, useCenter = false, topLeft = at, size = box,
++            style = Stroke(width = rimW, cap = StrokeCap.Butt))
++        // A much fainter 0.5dp light along the bottom-right edge (centred on ~40deg).
++        val faintW = 0.5.dp.toPx()
++        val faintBox = Size(size.width - faintW, size.height - faintW)
++        val faint = Brush.sweepGradient(
++            0f to Color.Transparent,
++            0.03f to Color.Transparent,
++            0.11f to Color.White.copy(alpha = 0.20f),
++            0.22f to Color.Transparent,
++            1f to Color.Transparent,
++            center = Offset(size.width / 2f, size.height / 2f),
++        )
++        drawArc(faint, startAngle = 0f, sweepAngle = 100f, useCenter = false, topLeft = Offset(faintW / 2f, faintW / 2f), size = faintBox,
++            style = Stroke(width = faintW))
++        if (puck) {
++            // Specular: a wide arc that follows the circle's curve just inside the rim, clipped
++            // to the circle by the clip above, fading out at its ends (no floating crescent).
++            val sw = 3.dp.toPx()
++            val inset = rimW + sw / 2f + 1.dp.toPx()
++            val spec = Brush.sweepGradient(
++                0f to Color.Transparent,
++                0.50f to Color.Transparent,
++                0.625f to Color.White.copy(alpha = 0.40f),
++                0.75f to Color.Transparent,
++                1f to Color.Transparent,
++                center = Offset(size.width / 2f, size.height / 2f),
++            )
++            drawArc(spec, startAngle = 180f, sweepAngle = 90f, useCenter = false,
++                topLeft = Offset(inset, inset), size = Size(size.width - 2 * inset, size.height - 2 * inset),
++                style = Stroke(width = sw, cap = StrokeCap.Butt))
++        }
++    }
++
++/** A faint dark copy of the glyph just below it, so it sits on the glass. */
++fun Modifier.glyphShadow(): Modifier = this.drawWithContent {
++    drawIntoCanvas { c ->
++        val paint = Paint().apply { colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)) }
++        c.saveLayer(Rect(0f, 0f, size.width, size.height + 4.dp.toPx()), paint)
++        translate(0f, 1.5.dp.toPx()) { this@drawWithContent.drawContent() }
++        c.restore()
++    }
++    drawContent()
++}
+diff --git a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+index 3a880fc..95257a5 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/navigation/PlayerSheet.kt
+@@ -28,7 +28,13 @@ object PlayerSheet {
+     val fromWidget = mutableStateOf(false)
+ 
+     fun show() { open.value = true }
+-    fun close() { open.value = false }
++    /** True while the player is shown over the lock screen: closing it puts the app away instead of uncovering the pages. */
++    val lockMode = mutableStateOf(false)
++
++    fun close() {
++        if (lockMode.value) { com.music.spotui.lock.LockPlayer.exit(); return }
++        open.value = false
++    }
+ 
+     /** Tap on the widget card: open the player as an expansion of the card, if something is loaded. */
+     fun showFromWidget() {
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+index 910a794..6d6996b 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/PlayerScreen.kt
+@@ -31,6 +31,8 @@ import com.music.spotui.ui.components.pressScale
+ import com.music.spotui.ui.glass.frostPanel
+ import com.music.spotui.ui.glass.glassPanel
+ import dev.chrisbanes.haze.hazeSource
++import com.music.spotui.ui.glass.liquidDisc
++import com.music.spotui.ui.glass.glyphShadow
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+@@ -1343,6 +1345,8 @@ fun PlayerFull(
+     repeat: Boolean,
+     queueSongs: List<SongsModel>
+ ) {
++    // Liquid glass transport: the discs pick up the backdrop colour (the cover's, as in the app's ambient field).
++    val discTint = com.music.spotui.di.Palette.cachedFirst(com.music.spotui.di.Graph.currentSongState.coverUri.value) ?: Color(0xFF3A3A3A)
+     val smartOn = SmartShuffle.isActiveFor(SongPlayer.nowPlaying.value.contextUri)
+     val smartScope = androidx.compose.runtime.rememberCoroutineScope()
+ 
+@@ -1368,9 +1372,7 @@ fun PlayerFull(
+                 // spring), brightens at the touch point, haptic tick. Tap target unchanged.
+                 .size(46.dp)
+                 .pressScale(shuffleSource, 0.94f)
+-                .clip(CircleShape)
+-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .liquidDisc(discTint)
+                 .pressGlow(shuffleSource)
+                 .clickable(shuffleSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     // As in Spotify: off → shuffle → smart shuffle (playlists, Liked Songs) → off.
+@@ -1403,6 +1405,7 @@ fun PlayerFull(
+                     }
+                 }
+                 .padding(11.dp)
++                .glyphShadow()
+                 .drawWithContent {
+                     drawContent()
+                     if (shuffle || smartOn) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+@@ -1424,9 +1427,7 @@ fun PlayerFull(
+                 .offset(x = 6.dp)
+                 .size(50.dp)
+                 .pressScale(prevSource, 0.94f)
+-                .clip(CircleShape)
+-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .liquidDisc(discTint)
+                 .pressGlow(prevSource)
+                 .clickable(prevSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     // The queue itself is already in shuffled order when shuffle
+@@ -1434,6 +1435,7 @@ fun PlayerFull(
+                     playerViewModel.playPreviousSong(queueSongs, context)
+                 }
+                 .padding(12.dp)
++                .glyphShadow()
+             ,
+             tint = Color.White,
+             painter = painterResource(id = R.drawable.ic_player_back),
+@@ -1445,23 +1447,8 @@ fun PlayerFull(
+                 // touch-point glow, haptic tick.
+                 .requiredSize(72.dp)
+                 .pressScale(puckSource, 0.94f)
+-                .clip(CircleShape)
+-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))))
+-                .border(1.5.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.16f))), CircleShape)
++                .liquidDisc(discTint, puck = true)
+                 .pressGlow(puckSource)
+-                .drawWithContent {
+-                    drawContent()
+-                    val inset = 5.dp.toPx()
+-                    drawArc(
+-                        color = Color.White.copy(alpha = 0.28f),
+-                        startAngle = 200f,
+-                        sweepAngle = 140f,
+-                        useCenter = false,
+-                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+-                        size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+-                    )
+-                }
+                 .clickable(puckSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     if (songPlayingState) {
+                         SongPlayer.pause()
+@@ -1491,7 +1478,7 @@ fun PlayerFull(
+             contentAlignment = Alignment.Center
+         ) {
+             com.music.spotui.ui.components.PlayPauseIcon(
+-                modifier = Modifier.size(26.dp),
++                modifier = Modifier.size(26.dp).glyphShadow(),
+                 tint = Color.White,
+                 playing = songPlayingState,
+                 contentDescription = stringResource(if (songPlayingState) R.string.notif_action_pause else R.string.notif_action_play))
+@@ -1502,14 +1489,13 @@ fun PlayerFull(
+                 .offset(x = (-6).dp)
+                 .size(50.dp)
+                 .pressScale(nextSource, 0.94f)
+-                .clip(CircleShape)
+-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .liquidDisc(discTint)
+                 .pressGlow(nextSource)
+                 .clickable(nextSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     playerViewModel.playNextSongs(queueSongs, context)
+                 }
+                 .padding(12.dp)
++                .glyphShadow()
+             ,
+             tint = Color.White,
+             painter = painterResource(id = R.drawable.ic_player_skip),
+@@ -1518,9 +1504,7 @@ fun PlayerFull(
+             modifier = Modifier
+                 .size(46.dp)
+                 .pressScale(repeatSource, 0.94f)
+-                .clip(CircleShape)
+-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f))))
+-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.12f))), CircleShape)
++                .liquidDisc(discTint)
+                 .pressGlow(repeatSource)
+                 .clickable(repeatSource, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                     SongPlayer.cycleRepeat()
+@@ -1532,6 +1516,7 @@ fun PlayerFull(
+                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                 }
+                 .padding(11.dp)
++                .glyphShadow()
+                 .drawWithContent {
+                     drawContent()
+                     if (repeat) drawCircle(com.music.spotui.ui.theme.AppAccent, radius = 2.dp.toPx(),
+diff --git a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+index 20300cb..c2f8620 100644
+--- a/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
++++ b/base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
+@@ -145,6 +145,7 @@ fun SettingsScreen(navController: NavController) {
+             )
+             AccentRow()
+             OrientationRow()
++            LockPlayerRow()
+             LanguageRow()
+             Divider()
+ 
+@@ -259,6 +260,36 @@ private fun CrossfadeRow() {
+     }
+ }
+ 
++/** Lock screen player: the full player over the lock screen when the screen wakes while music plays. */
++@Composable
++private fun LockPlayerRow() {
++    val ctx = androidx.compose.ui.platform.LocalContext.current
++    var on by remember { androidx.compose.runtime.mutableStateOf(com.music.spotui.lock.LockPlayer.isOn(ctx) && com.music.spotui.lock.LockPlayer.hasPermission(ctx)) }
++    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
++        val ok = com.music.spotui.lock.LockPlayer.hasPermission(ctx)
++        // Back from the permission screen with it granted: switch on.
++        if (ok && !on && com.music.spotui.lock.LockPlayer.isOn(ctx)) { on = true; com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying()) }
++        if (!ok) on = false
++    }
++    OptionRow(
++        label = "Lock screen player",
++        detail = if (on) "On: the player shows over the lock screen when the screen wakes while music plays"
++        else "Needs \"Appear on top\" permission; only active while music plays",
++        checked = on,
++        onChecked = { want ->
++            if (!want) { com.music.spotui.lock.LockPlayer.setOn(ctx, false); on = false }
++            else if (com.music.spotui.lock.LockPlayer.hasPermission(ctx)) {
++                com.music.spotui.lock.LockPlayer.setOn(ctx, true); on = true
++                com.music.spotui.lock.LockPlayer.sync(ctx, com.music.spotui.di.SongPlayer.isPlaying())
++            } else {
++                com.music.spotui.lock.LockPlayer.setOn(ctx, true)
++                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
++                    android.net.Uri.parse("package:" + ctx.packageName)))
++            }
++        },
++    )
++}
++
+ /** Screen rotation: portrait (default), automatic or landscape. */
+ @Composable
+ private fun OrientationRow() {
