@@ -73,6 +73,10 @@ android {
             // Installs next to the release apps (own data, own sign-in).
             applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "sigma spotify"
+            // CI signs the test builds with the one stable key (MYSPOTI_KEYSTORE in the
+            // environment), so an update installs over the previous build instead of
+            // needing an uninstall. Locally, with no key, it stays on the debug key.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
         release {
             // Real key when provided (CI releases); otherwise the debug key, so a local
