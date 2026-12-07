@@ -43,8 +43,27 @@ jobs:
         working-directory: base
         run: ./gradlew testDebugUnitTest :api:test :api-spotify:test :host-cdp:test
 
+      # The stable key, so a new build installs over the last one. Secrets:
+      # MYSPOTI_KEYSTORE_BASE64, MYSPOTI_KEYSTORE_PASSWORD, MYSPOTI_KEY_ALIAS,
+      # MYSPOTI_KEY_PASSWORD.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MYSPOTI_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "no MYSPOTI_KEYSTORE_BASE64 secret configured" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "MYSPOTI_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
       - name: Build APK
         working-directory: base
+        env:
+          MYSPOTI_KEYSTORE_PASSWORD: ${{ secrets.MYSPOTI_KEYSTORE_PASSWORD }}
+          MYSPOTI_KEY_ALIAS: ${{ secrets.MYSPOTI_KEY_ALIAS }}
+          MYSPOTI_KEY_PASSWORD: ${{ secrets.MYSPOTI_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew assembleDebug
