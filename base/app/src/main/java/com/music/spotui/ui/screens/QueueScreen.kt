@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -80,8 +81,20 @@ fun QueueScreen(navController: NavController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // v1.3.0: clear page, the app's ambient field shows through.
-            .background(androidx.compose.ui.graphics.Color.Transparent)
+            // The queue sat on raw artwork: the cover bled through the header and the rows were
+            // barely legible on it (his screenshot). A scrim of its own, so the content always has
+            // a surface: near-opaque at the top where the title and the "playing on" lines are,
+            // easing a touch lighter at the bottom. No blur: a full-screen blur is per-frame work
+            // on his A24, and the rest of the app only blurs the small bar.
+            .background(QueueScrim)
+            .drawBehind {
+                drawLine(
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f),
+                    start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                    end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                    strokeWidth = 1f,
+                )
+            }
             .statusBarsPadding()
     ) {
         Row(
@@ -132,6 +145,15 @@ fun QueueScreen(navController: NavController) {
         }
     }
 }
+
+/** The queue's own surface: dark at the top, where the text is, easing slightly at the bottom. */
+private val QueueScrim = androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(
+        androidx.compose.ui.graphics.Color(0xF2070707),
+        androidx.compose.ui.graphics.Color(0xF5070707),
+        androidx.compose.ui.graphics.Color(0xFA070707),
+    )
+)
 
 @Composable
 private fun QueueHeader(text: String) {
