@@ -262,7 +262,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 pageStarts++
                 _url.value = url
                 _loginRequired.value = isLoginPage(url)
-                if (url.startsWith(PLAYER_URL)) { drmAsked = false; licenseAnswersLogged = 0; onPageStarting?.invoke(); relay.injectNow() }
+                if (url.startsWith(PLAYER_URL)) { drmAsked = false; pageFinishedAt = 0L; licenseAnswersLogged = 0; onPageStarting?.invoke(); relay.injectNow() }
                 if (PLAYER_ROOT.matches(url) && url != roots.getString(ROOT_KEY, null)) roots.edit().putString(ROOT_KEY, url).apply()
             }
 
@@ -304,6 +304,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 _url.value = url
                 _loginRequired.value = isLoginPage(url)
                 if (url.startsWith(PLAYER_URL)) {
+                    pageFinishedAt = android.os.SystemClock.elapsedRealtime()
                     onPageLoaded?.invoke()
                     if (!drmAsked) { main.removeCallbacks(drmWatch); main.postDelayed(drmWatch, DRM_WATCH_MS) }
                 }
@@ -376,6 +377,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun load(firstWatchMs: Long) = main.post {
         pageStarts = 0
         loadAsked = true
+        loadPostedAt = android.os.SystemClock.elapsedRealtime()
+        pageFinishedAt = 0L
         view.loadUrl(playerRoot())
         watchLoad(playerRoot(), attempt = 1, firstWatchMs)
     }
@@ -387,6 +390,15 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private var loginSteps = 0
     /** [load] was called and no [unload] since (data saver keeps the page off). */
     private var loadAsked = false
+
+    /** When [load] last posted a page load (elapsedRealtime). Two loads back to back abort the first. */
+    @Volatile private var loadPostedAt = 0L
+
+    /**
+     * When the player page last finished loading (elapsedRealtime, 0 = not since the last start).
+     * The DRM watch must not judge a page that is still loading: there was nothing to ask yet.
+     */
+    @Volatile private var pageFinishedAt = 0L
 
     /**
      * An exec-spawned process (GrapheneOS "secure app spawning") can lose the first
@@ -415,7 +427,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     /** The player's own URL, not the page's current one: the bridge parks the page on an empty route. */
     fun reload() = main.post {
         // A page whose player never started is not helped by loading it again in the same renderer.
-        if (pageStarts > 0 && !drmAsked && _url.value.startsWith(PLAYER_URL) && newViewAllowed()) {
+        if (pageStarts > 1 && !drmAsked && _url.value.startsWith(PLAYER_URL) && newViewAllowed()) {
             Logbook.log("reload: the player never started on this page (no DRM request): new WebView instead")
             rebuild()
         } else view.loadUrl(playerRoot())
@@ -442,6 +454,23 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
     private val drmWatch: Runnable = Runnable {
         if (drmAsked || !loadAsked || !_url.value.startsWith(PLAYER_URL) || isLoginPage(_url.value)) return@Runnable
+        // Still loading: nothing has had a chance to ask yet, and rebuilding here throws the load
+        // away (his log: the rebuilt page started and never finished, so no page was left at all).
+        if (pageFinishedAt == 0L) {
+            Logbook.log("player page still loading ${DRM_WATCH_MS / 1000} s after it started: waiting, not rebuilding")
+            main.removeCallbacks(drmWatch)
+            main.postDelayed(drmWatch, DRM_WATCH_MS)
+            return@Runnable
+        }
+        // One plain load first: the page may have been handed a bad first attempt. A new WebView
+        // only when this page has already been loaded twice and still never asked.
+        if (pageStarts < 2) {
+            Logbook.log("player never started on this page (no DRM request ${DRM_WATCH_MS / 1000} s after load): loading it again")
+            view.loadUrl(playerRoot())
+            main.removeCallbacks(drmWatch)
+            main.postDelayed(drmWatch, DRM_WATCH_MS)
+            return@Runnable
+        }
         if (!newViewAllowed()) { Logbook.log("player never started on this page (no DRM request); new WebViews used up for now"); return@Runnable }
         Logbook.log("player never started on this page (no DRM request ${DRM_WATCH_MS / 1000} s after load): new WebView")
         rebuild()
@@ -539,8 +568,13 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         view.descendantFocusability = if (visible) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         if (visible) view.requestFocus()
         view.requestLayout()
-        // Now in a window: a first navigation that never started gets another go.
-        if (loadAsked && _url.value.isEmpty() && pageStarts == 0) view.loadUrl(playerRoot())
+        // Now in a window: a first navigation that never started gets another go — but never one
+        // that was posted a moment ago. Application.onCreate loads the page and this activity is
+        // built after it: both fired in the same pass, and the second load aborted the first (his
+        // log: "page finished", then a page start 0.8 s later, the token call dying with "page
+        // reloaded").
+        if (loadAsked && _url.value.isEmpty() && pageStarts == 0 &&
+            android.os.SystemClock.elapsedRealtime() - loadPostedAt > LOAD_SETTLE_MS) view.loadUrl(playerRoot())
     }
 
     /**
@@ -596,6 +630,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         private const val LIMIT_FORGET_MS = 1_800_000L
         private val RETRY_PAGE_MS = longArrayOf(2_000, 5_000, 15_000, 30_000, 60_000)
         private const val LOAD_WATCH_MS = 4_000L
+        /** A load posted less than this long ago is still the one in flight (see [attach]). */
+        private const val LOAD_SETTLE_MS = 10_000L
         private const val REBUILD_WATCH_MS = 1_500L
         private const val LOAD_RETRIES = 4
         const val LOGIN_URL = "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
