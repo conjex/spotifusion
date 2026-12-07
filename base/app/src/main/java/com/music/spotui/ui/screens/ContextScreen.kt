@@ -307,9 +307,21 @@ class ContextViewModel(
         // context label comes back blank (it then showed the album's name).
         SongPlayer.registerContextName(p.uri, p.name)
         if (p.type == "liked" || p.type == "liked-artist") SongPlayer.registerLikedSongs(p.tracks.map { it.url })
-        // Sorted by the user: Spotify plays the list in that order, not the playlist's. An
-        // artist's liked songs are a part of Liked Songs: always given, so only they play.
-        val order = if (sort.isCustom && p.type != "liked-artist") null else sort.apply(p.tracks).map { "spotify:track:${it.spotifyTrackId}" }
+        // What plays is what the app hands over: an "order" array becomes a synthetic one-page
+        // context in the page (player-bridge.js player.play), so that array IS the whole queue,
+        // and when it runs out there is no next page to advance into (reported: about six songs,
+        // then back to the top). Build one only where the app really owns the order - a sort the
+        // user picked, an artist's liked subset - and never from a list that is still loading.
+        // Everything else plays Spotify's own context, so the queue is the real list.
+        val appOwnsOrder = !sort.isCustom || p.type == "liked-artist"
+        val order = if (appOwnsOrder && p.complete) sort.apply(p.tracks).map { "spotify:track:${it.spotifyTrackId}" } else null
+        // What was handed over, so the next report says whether the queue was the real context.
+        runCatching {
+            com.music.spotui.data.local.DeveloperLogStore.info(
+                "Context",
+                "play ${p.uri} type=${p.type} tracks=${p.tracks.size} complete=${p.complete} sort=${sort.sort} order=${order?.size ?: 0}"
+            )
+        }
         if (order != null) state.updateQueue(sort.apply(p.tracks))
         SongPlayer.playSong(song.url, contextUri = p.uri, order = order)
         state.updateSongState(song.coverUri, song.title, song.singer, true, song.id, 0, song.album)
