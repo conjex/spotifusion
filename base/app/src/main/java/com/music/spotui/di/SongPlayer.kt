@@ -735,6 +735,14 @@ object SongPlayer {
         playbackWatchdogJob?.cancel()
         playbackWatchdogJob = scope.launch {
             kotlinx.coroutines.delay(PLAYBACK_STALL_MODAL_MS)
+            // A load in flight is not a stalled player: restarting the engine here threw a load that
+            // was about to come up away and began the same wait again (his 10:50 PM log: restart,
+            // page start, nothing, restart). Wait for the load to settle, then judge as usual.
+            var waited = 0L
+            while (MyspotiRuntime.isStarted && MyspotiRuntime.host.playerLoading() && waited < 60_000L) {
+                kotlinx.coroutines.delay(3_000L)
+                waited += 3_000L
+            }
             if (!playing || LocalPlayer.active.value || _activeDevice.value != null) return@launch
             val state = api.player.state.value
             val curUri = state?.item?.uri.orEmpty()
@@ -795,7 +803,7 @@ object SongPlayer {
                 runCatching { MyspotiRuntime.host.reload() }
             }
             kotlinx.coroutines.delay(1_800L)
-            kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+            kotlinx.coroutines.withTimeoutOrNull(40_000L) {
                 api.ready.first { it }
             }
         }

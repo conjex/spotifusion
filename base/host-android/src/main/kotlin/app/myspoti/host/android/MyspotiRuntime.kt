@@ -35,6 +35,8 @@ object MyspotiRuntime {
         spotify.bridge.logger = { line -> Logbook.log(line) }
         host.onPageLoaded = { scope.launch { spotify.onPageLoaded() } }
         host.onPageStarting = { spotify.onPageStarting() }
+        // A page whose player is up is never thrown away for still loading (see WebPlayerHost.loadTimeout).
+        host.playerReady = { spotify.ready.value }
         spotify.player.reloadHost = { host.reload() }
         // Repairs wait while Spotify limits playback, and while a Spotify sign-in page is open:
         // the player is not there to answer, and the "page not answering" reload threw the user

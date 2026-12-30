@@ -262,7 +262,14 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 pageStarts++
                 _url.value = url
                 _loginRequired.value = isLoginPage(url)
-                if (url.startsWith(PLAYER_URL)) { drmAsked = false; pageFinishedAt = 0L; licenseAnswersLogged = 0; onPageStarting?.invoke(); relay.injectNow() }
+                if (url.startsWith(PLAYER_URL)) {
+                    drmAsked = false; pageFinishedAt = 0L; licenseAnswersLogged = 0
+                    pageStartedAt = android.os.SystemClock.elapsedRealtime()
+                    onPageStarting?.invoke(); relay.injectNow()
+                    // The bridge does not wait for the page's own `load` event (see [earlyInject]).
+                    main.removeCallbacks(earlyInject)
+                    main.postDelayed(earlyInject, EARLY_INJECT_MS)
+                }
                 if (PLAYER_ROOT.matches(url) && url != roots.getString(ROOT_KEY, null)) roots.edit().putString(ROOT_KEY, url).apply()
             }
 
@@ -305,6 +312,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 _loginRequired.value = isLoginPage(url)
                 if (url.startsWith(PLAYER_URL)) {
                     pageFinishedAt = android.os.SystemClock.elapsedRealtime()
+                    pageStartedAt = 0L
+                    main.removeCallbacks(earlyInject)
                     onPageLoaded?.invoke()
                     if (!drmAsked) { main.removeCallbacks(drmWatch); main.postDelayed(drmWatch, DRM_WATCH_MS) }
                 }
@@ -400,6 +409,26 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      */
     @Volatile private var pageFinishedAt = 0L
 
+    /** When the current player page started loading (elapsedRealtime, 0 = not loading). */
+    @Volatile private var pageStartedAt = 0L
+
+    /**
+     * Whether the app's bridge is ready on the page, asked of the API that owns it (set by
+     * [MyspotiRuntime]). A page whose player is up must never be thrown away for being slow.
+     */
+    var playerReady: () -> Boolean = { false }
+
+    /**
+     * A main-frame load of the player page started and has not finished yet, within the load
+     * timeout: the player may still be coming up on it. The app's own repair paths (a stall
+     * restart, a reload that replaces the view) wait instead of restarting the load under it.
+     */
+    fun playerLoading(): Boolean {
+        val started = pageStartedAt
+        return loadAsked && started > 0L && pageFinishedAt == 0L &&
+            android.os.SystemClock.elapsedRealtime() - started < PAGE_LOAD_TIMEOUT_MS
+    }
+
     /**
      * An exec-spawned process (GrapheneOS "secure app spawning") can lose the first
      * navigation of a WebView made in Application.onCreate: no page start, ever. When
@@ -427,7 +456,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     /** The player's own URL, not the page's current one: the bridge parks the page on an empty route. */
     fun reload() = main.post {
         // A page whose player never started is not helped by loading it again in the same renderer.
-        if (pageStarts > 1 && !drmAsked && _url.value.startsWith(PLAYER_URL) && newViewAllowed()) {
+        if (pageStarts > 1 && !drmAsked && !playerLoading() && _url.value.startsWith(PLAYER_URL) && newViewAllowed()) {
             Logbook.log("reload: the player never started on this page (no DRM request): new WebView instead")
             rebuild()
         } else view.loadUrl(playerRoot())
@@ -454,6 +483,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
     private val drmWatch: Runnable = Runnable {
         if (drmAsked || !loadAsked || !_url.value.startsWith(PLAYER_URL) || isLoginPage(_url.value)) return@Runnable
+        // The player is up (the bridge announced itself): whatever asked for the page's device did
+        // its job, and a reload from here would throw a working player away.
+        if (playerReady()) return@Runnable
         // Still loading: nothing has had a chance to ask yet, and rebuilding here throws the load
         // away (his log: the rebuilt page started and never finished, so no page was left at all).
         if (pageFinishedAt == 0L) {
@@ -498,14 +530,38 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         view.stopLoading()
         view.loadUrl(playerRoot())
     }
+    /**
+     * The bridge, injected before the page finished loading.
+     *
+     * Measured (his log, 10:50 PM on a line that crawls in the evening): "page start" and then
+     * nothing — no "page finished" for half a minute, so the bridge was never injected, `ready`
+     * stayed false, the transport dropped and the stall watchdog restarted the engine into the
+     * same wait. The bridge does not need the page's `load` event: it waits for the Web Player's
+     * own services itself (250 ms apart, up to 60 s) and announces itself when they exist. A page
+     * still loading this long after it started gets it early, so the player can come up while the
+     * rest of the page is still arriving.
+     */
+    private val earlyInject = Runnable {
+        if (!loadAsked || pageFinishedAt != 0L || !_url.value.startsWith(PLAYER_URL) || isLoginPage(_url.value)) return@Runnable
+        Logbook.log("page still loading ${EARLY_INJECT_MS / 1000} s after it started: injecting the bridge anyway")
+        onPageLoaded?.invoke()
+    }
     private val loadTimeout = Runnable {
         if (!loadAsked || _loginRequired.value) return@Runnable
+        // The player is up even though the document never finished (a slow line, a resource that
+        // never arrives): stopping the load here threw a working player away.
+        if (playerReady()) {
+            Logbook.log("page still loading after ${PAGE_LOAD_TIMEOUT_MS / 1000} s but the player is ready: left alone")
+            return@Runnable
+        }
         view.stopLoading()
         playerPageFailed("still loading after ${PAGE_LOAD_TIMEOUT_MS / 1000} s")
     }
 
     private fun playerPageFailed(what: String) {
         mainFrameFailed = true
+        pageStartedAt = 0L
+        main.removeCallbacks(earlyInject)
         val wait = RETRY_PAGE_MS[pageFailures.coerceAtMost(RETRY_PAGE_MS.lastIndex)]
         pageFailures++
         Logbook.log("player page failed to load ($what): again in ${wait / 1000} s")
@@ -615,7 +671,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         private val PLAYER_ROOT = Regex("""https://open\.spotify\.com/intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/""")
         private const val ROOT_KEY = "player_root"
         private const val PLAYER_HOST = "open.spotify.com"
-        private const val PAGE_LOAD_TIMEOUT_MS = 25_000L
+        private const val PAGE_LOAD_TIMEOUT_MS = 45_000L
+        /** A page still loading this long after it started gets the bridge before `load` does. */
+        private const val EARLY_INJECT_MS = 6_000L
         private const val DRM_WATCH_MS = 10_000L
         private const val DRM_REBUILDS_MAX = 2
         private const val DRM_REBUILD_WINDOW_MS = 600_000L
